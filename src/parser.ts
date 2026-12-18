@@ -1,4 +1,4 @@
-import { Links, safeId } from './links'
+import { Links, orcaArgs, safeId } from './links'
 import { cleanUserPrompt, workerPrompt } from './prompts'
 export { cleanUserPrompt } from './prompts'
 import type { Milestone, MilestoneStatus, Subtask, SubtaskStatus } from './protocol'
@@ -41,14 +41,18 @@ export function actionLabel(name:string, input:unknown):string {
   const raw=object(data)?data.cmd??data.command:data
   if (typeof raw!=='string') return '执行命令'
   const cmd=raw.trim()
+  const args=orcaArgs(cmd)
+  if (args) {
+    if (/^plugin\s+test(?:\s|$)/i.test(args)) return '运行测试'
+    if (/^orchestration\s+(?:worker-start|dispatch)(?:\s|$)/i.test(args)) return '派发子任务'
+    if (/^orchestration\s+check\s/i.test(args) && /\s--wait(?:\s|=|$)/i.test(args)) return '等待子任务'
+  }
   if (/[\r\n;&|]/.test(cmd)) return '执行命令'
   if (/^(?:get-content|cat|more|head|tail)\s/i.test(cmd)) return '读取文件'
   if (/^(?:rg|grep|select-string|git\s+grep)\s/i.test(cmd)) return '搜索代码'
   if (/^(?:set-content|add-content|apply_patch)\s/i.test(cmd)) return '修改文件'
-  if (/^(?:(?:npm|yarn|pnpm|bun)\s+(?:run\s+)?test|node\s+--test|(?:python3?|py)\s+-m\s+pytest|pytest|vitest|jest|(?:go|cargo|dotnet)\s+test|orca(?:\.exe)?\s+plugin\s+test)(?:\s|$)/i.test(cmd)) return '运行测试'
+  if (/^(?:(?:npm|yarn|pnpm|bun)\s+(?:run\s+)?test|node\s+--test|(?:python3?|py)\s+-m\s+pytest|pytest|vitest|jest|(?:go|cargo|dotnet)\s+test)(?:\s|$)/i.test(cmd)) return '运行测试'
   if (/^gh\s+(?:repo|release)\s+view(?:\s|$)/i.test(cmd)) return '检查发布状态'
-  if (/^orca(?:\.exe)?\s+orchestration\s+(?:worker-start|dispatch)(?:\s|$)/i.test(cmd)) return '派发子任务'
-  if (/^orca(?:\.exe)?\s+orchestration\s+check\s+.*--wait\b/i.test(cmd)) return '等待子任务'
   return '执行命令'
 }
 

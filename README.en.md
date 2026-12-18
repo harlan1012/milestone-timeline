@@ -31,10 +31,12 @@ Can you trust the reading totals? Switch to **全部轮次** (All turns) and [re
 
 ## Get started
 
-Requires Orca 1.4.312 or later and Git.
+Windows, macOS and Linux share one package. You need Orca 1.4.312 or later and Git. On the [community listing](https://orca.dev/plugins/harlan1012/milestone-timeline), select **Open in Orca**. If the plugin is missing in the app, go to Settings → Plugins → All plugins, clear any filters, refresh the catalogs and search for `milestone-timeline`.
+
+To install a specific version from the terminal, run the command below. On Linux, use `orca-ide` in place of `orca`.
 
 ```sh
-orca plugin install harlan1012/milestone-timeline@v0.5.4
+orca plugin install harlan1012/milestone-timeline@v0.5.5
 ```
 
 Review the requested access and follow Orca's approval prompt. Click the flag labeled **里程碑** in your workspace's right sidebar. The panel updates automatically. Try this prompt.
@@ -56,6 +58,12 @@ Orca's `workspace:read` and `agent:read` permissions provide the current workspa
 | Orca's `bot-items.sqlite` and `orchestration.db` | Item and dispatch records to verify linked Orca items and subagent assignments. A verified child task may run in another workspace. |
 | Orca's `agy-sessions/<hash>/brain/…` and verified `GEMINI_HOME` session directories | Antigravity transcripts. If no transcript file is available, the plugin reconstructs the steps from that session's user messages, plan updates and Antigravity events in the `journal_items` table of `agent-session-domain.db`. |
 
-On Windows, Orca stores its internal SQLite databases, JSON index and session directories under `%APPDATA%\Orca`. We will migrate to public Orca Host APIs as they make the corresponding data available.
+**Orca data directory**　The plugin uses the active profile directory that Orca supplies through `ORCA_USER_DATA_PATH` to read the internal SQLite databases, JSON index and Orca session logs listed above. When the host supplies no path, the plugin uses the desktop default for your system.
+
+- Windows — `%APPDATA%\orca`
+- macOS — `~/Library/Application Support/orca`
+- Linux — `$XDG_CONFIG_HOME/orca`, or `~/.config/orca` when unset
+
+If the plugin cannot verify a match, it keeps the title or task summary supplied by the host. We will migrate to public Orca Host APIs as they make the corresponding data available.
 
 Screenshots use sample data. [License](LICENSE)

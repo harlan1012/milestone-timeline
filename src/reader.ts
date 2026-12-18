@@ -2,6 +2,7 @@ import { readGrok } from './grok'
 import { promises as fs } from 'node:fs'
 import * as path from 'node:path'
 import { Transcript, type TurnRange } from './parser'
+import { safeId } from './links'
 
 const BLOCK = 512 * 1024
 // Recognize compact Codex response envelopes before allocating a string for large tool results.
@@ -39,6 +40,65 @@ export function providerRoot(home: string, agent: string) {
   if (/codex/i.test(agent)) return path.join(home, '.codex', 'sessions')
   if (/grok/i.test(agent)) return path.join(home, '.grok', 'agent-host', 'projects')
   return null
+}
+
+// Project bucket names can be hashes or use a different Unicode normalization than cwd.
+// Never derive them from a path in a session record. Check only the fixed transcript suffix.
+const MAX_PROJECT_ENTRIES = 2048
+async function realEntry(file: string, directory: boolean) {
+  try {
+    const stat = await fs.lstat(file)
+    return directory ? stat.isDirectory() : stat.isFile()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+async function projectTranscript(home: string, roots: string[][], suffix: string[], valid: () => boolean) {
+  let match: string | null = null
+  let remaining = MAX_PROJECT_ENTRIES
+  try {
+    if (!valid() || !path.isAbsolute(home) || !await realEntry(home, true)) return null
+    const realHome = await fs.realpath(home)
+    roots: for (const parts of roots) {
+      let root = home
+      for (const part of parts) {
+        root = path.join(root, part)
+        if (!valid() || !await realEntry(root, true)) continue roots
+      }
+      // Windows opendir can report success with a null handle; use the host's readdir fallback.
+      const entries = process.platform === 'win32'
+        ? await fs.readdir(root, { withFileTypes:true }) : await fs.opendir(root)
+      buckets: for await (const entry of entries) {
+        if (!valid() || --remaining < 0) return null
+        if (!entry.isDirectory() || entry.isSymbolicLink() || /[\\/:]/.test(entry.name)) continue
+        let file = path.join(root, entry.name)
+        for (const [i, part] of suffix.entries()) {
+          file = path.join(file, part)
+          if (!valid() || !await realEntry(file, i < suffix.length-1)) continue buckets
+        }
+        const actual = path.relative(realHome, await fs.realpath(file))
+        const expected = path.relative(home, file)
+        if (actual !== expected && (process.platform !== 'darwin' ||
+            actual.normalize('NFC') !== expected.normalize('NFC'))) continue
+        if (match) return null
+        match = file
+      }
+    }
+  } catch { return null } // A partial search cannot establish uniqueness.
+  return valid() ? match : null
+}
+
+export async function locateGrok(home: string, id: string, valid: () => boolean): Promise<string | null> {
+  if (!safeId(id) || id.length > 128) return null
+  return projectTranscript(home, [['.grok','agent-host','projects'], ['.grok','agent-host-daemon','projects']],
+    ['agent-transcripts', id, id+'.jsonl'], valid)
+}
+
+export async function locateClaude(home: string, id: string, valid: () => boolean): Promise<string | null> {
+  if (!safeId(id)) return null
+  return projectTranscript(home, [['.claude','projects']], [id+'.jsonl'], valid)
 }
 
 export async function locate(root: string, id: string, valid: () => boolean, depth = 4): Promise<string | null> {

@@ -31,10 +31,12 @@ Codex 在同步书签，Claude Code 已经完成夜间模式，Grok 正等你决
 
 ## 开始使用
 
-需要 Orca 1.4.312 或更高版本和 Git。在终端运行
+Windows、macOS 和 Linux 使用同一个安装包，需要 Orca 1.4.312 或更高版本和 Git。打开[社区市场页](https://orca.dev/plugins/harlan1012/milestone-timeline)，点击 **Open in Orca**。在应用内找不到时，进入「设置 → 插件 → 所有插件」，清除筛选并刷新目录，再搜索 `milestone-timeline`。
+
+也可以在终端安装指定版本。Linux 请将命令开头的 `orca` 换成 `orca-ide`。
 
 ```sh
-orca plugin install harlan1012/milestone-timeline@v0.5.4
+orca plugin install harlan1012/milestone-timeline@v0.5.5
 ```
 
 核对权限并按 Orca 提示确认信任。打开工作区右侧栏的旗帜图标 **「里程碑」**，会话进度会自动更新。第一次使用，可以试试这条提示。
@@ -56,6 +58,12 @@ Orca 的 `workspace:read` 和 `agent:read` 权限用于获取当前工作区、�
 | Orca 的 `bot-items.sqlite` 和 `orchestration.db` | 核实关联事项及子 Agent 的派发关系。已确认的子任务可能位于另一个工作区。 |
 | Orca 的 `agy-sessions/<hash>/brain/…` 和已核实的 `GEMINI_HOME` 会话目录 | 读取 Antigravity 会话日志。找不到日志文件时，从 `agent-session-domain.db` 的 `journal_items` 读取该会话的用户消息、计划更新和 Antigravity 事件，还原步骤。 |
 
-Windows 上的 Orca 内部 SQLite 数据库、JSON 索引和会话目录位于 `%APPDATA%\Orca` 下。待 Orca 公开的 Host API 提供相应数据后，我们会改用这些 API。
+**Orca 内部数据目录**　插件优先使用宿主通过 `ORCA_USER_DATA_PATH` 指定的当前配置目录，读取上表中的 Orca SQLite 数据库、JSON 索引和会话日志。宿主未指定时，使用对应桌面系统的默认位置。
+
+- Windows　`%APPDATA%\orca`
+- macOS　`~/Library/Application Support/orca`
+- Linux　`$XDG_CONFIG_HOME/orca`，未设置时为 `~/.config/orca`
+
+无法确认关联时，插件保留宿主提供的标题或任务摘要。待 Orca 公开的 Host API 提供相应数据后，我们会改用这些 API。
 
 截图均使用示例数据。[许可](LICENSE)

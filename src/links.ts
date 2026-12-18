@@ -55,6 +55,33 @@ function status(value:any) {
   return stateOf(value)
 }
 
+// Match one literal launcher token. Never resolve a path, expand a variable or run the command.
+export function orcaArgs(raw:string):string|undefined {
+  const command=raw.trim().replace(/^&[ \t]*/,'')
+  if (/[\r\n;&|\x60]/.test(command)) return
+  const parts=/^(?:"([^"]+)"|'([^']+)'|([^\s"']+))[ \t]+(\S.*)$/.exec(command)
+  if (!parts) return
+  const exe=parts[1]??parts[2]??parts[3]
+  if (!parts[2] && /^(?:\$(?:env:)?ORCA_CLI_COMMAND|\$\{(?:env:)?ORCA_CLI_COMMAND\}|%ORCA_CLI_COMMAND%)$/i.test(exe)) return parts[4]
+  const path=exe.replace(/\\/g,'/')
+  if (/^(?:(?:[a-z]:|~)?\/(?:[^/"'$<>*?%]+\/)*)?orca(?:-ide|-dev)?(?:\.exe|\.cmd)?$/i.test(path)) return parts[4]
+}
+
+// A shell call may have setup lines before the actual command. A Codex exec wrapper
+// can also carry a literal cmd field. No command text is sent to the panel.
+function receiptCommand(raw:string,script:boolean):Call|undefined {
+  let item:Call|undefined
+  for (const line of raw.split('\n')) {
+    const literal=script && /^\s*(?:text\(\(?|(?:const|let)\s+[\w$]+\s*=\s*)?(?:await\s+)?tools\.exec_command\(\s*\{\s*(?:cmd|"cmd"|'cmd')\s*:\s*(["'\x60])(.*?)\1\s*[,}]/.exec(line)
+    const args=orcaArgs(literal?literal[2]:line)
+    if (!args) continue
+    if (/^orchestration\s+(?:worker-start|dispatch)(?:\s|$)/i.test(args)) return {kind:'orca'}
+    const match=/^bot\s+item\s+(?:add|set\s+([1-9]\d*))(?:\s|$)/i.exec(args)
+    if (match && !item) item={kind:'item',editNumber:match[1]?Number(match[1]):undefined}
+  }
+  return item
+}
+
 // Calls never supply paths. Only a matching tool response can mint an edge.
 export class Links {
   // Scoped to one prompt, like the dispatch receipts below.
@@ -78,19 +105,17 @@ export class Links {
     const shell=json(input)
     const command=shell?.command??shell?.cmd??input
     const isShell=['exec','exec_command','shell_command','Bash','PowerShell','run_terminal_cmd'].includes(tool)
-    const item=isShell && typeof command==='string' && command.match(/(?:^|[\x60"'\n])\s*orca(?:\.exe)?\s+bot\s+item\s+(add|set\s+([1-9]\d*))\b/i)
+    const receipt=isShell && typeof command==='string' ? receiptCommand(command,tool==='exec' && !shell) : undefined
     if (tool==='spawn_agent') kind='codex'
     else if (tool==='Agent'||tool==='Task') kind='claude'
     else if (tool==='spawn_subagent'||tool==='task') kind='grok'
     else if (['wait','wait_agent','wait_for_subagent','get_task_output','TaskOutput'].includes(tool)) kind='wait'
-    else if (isShell &&
-      typeof command==='string' && /orchestration\s+(?:worker-start|dispatch)\b/.test(command)) kind='orca'
-    else if (item) kind='item'
+    else if (receipt) kind=receipt.kind
     else return
     if (this.pending.size>=128) this.pending.delete(this.pending.keys().next().value!)
     const obj=kind==='orca'?{}:json(input)??{}
     const ids=obj.ids??obj.targets??obj.agent_ids??[obj.agent_id??obj.subagent_id??obj.task_id]
-    this.pending.set(id,{kind,editNumber:item && item[2]?Number(item[2]):undefined,startedAt:at,ids:Array.isArray(ids)?ids.filter(safeId).slice(0,128):[],
+    this.pending.set(id,{kind,editNumber:receipt?.editNumber,startedAt:at,ids:Array.isArray(ids)?ids.filter(safeId).slice(0,128):[],
       name:cleanUserPrompt(obj.name||obj.subagent_type||obj.agent_type||obj.persona),
       task:cleanUserPrompt(obj.description)||cleanUserPrompt(obj.message||obj.prompt||obj.task),
       step:safeId(obj.milestone_id)?'id:'+obj.milestone_id:undefined})

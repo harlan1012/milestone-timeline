@@ -6,10 +6,10 @@ import type { Branch } from './protocol'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import { grokFile } from './grok'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix, win32 } from 'node:path'
 import { readTitles, readItems } from './titles'
 import type { OrcaWorkerApi, Disposable } from 'orca/worker'
-import { locate, providerRoot, readDelta } from './reader'
+import { locate, locateGrok, providerRoot, readDelta } from './reader'
 import type { Cursor } from './reader'
 import type { SessionSnapshot, WorkspaceSnapshot, Milestone, MilestoneStatus, HistoryTurn, SnapshotPart } from './protocol'
 
@@ -95,6 +95,30 @@ export default function activate(orca: OrcaWorkerApi) {
   return start(orca, os.homedir())
 }
 
+// Orca passes its active userData root to a trusted worker, including isolated
+// profiles. Never look in a different profile if an explicit root is invalid.
+export function orcaDataDir(home: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv) {
+  const windows = platform === 'win32'
+  if (!windows && platform !== 'darwin' && platform !== 'linux') return
+  const path = windows ? win32 : posix
+  const absolute = (value: string) => !value.includes('\0') && (windows
+    ? /^[A-Za-z]:[\\/]/.test(value) : path.isAbsolute(value))
+  const override = env.ORCA_USER_DATA_PATH
+  if (override !== undefined) {
+    if (!absolute(override)) return
+    const dir = path.normalize(override)
+    return dir === path.parse(dir).root ? undefined : dir
+  }
+  if (!absolute(home)) return
+  if (windows) {
+    const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming')
+    return absolute(appData) ? path.join(appData, 'orca') : undefined
+  }
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'orca')
+  const config = env.XDG_CONFIG_HOME
+  return path.join(config && absolute(config) ? config : path.join(home, '.config'), 'orca')
+}
+
 const runtime = { readDelta, watch: fs.watch, setTimeout, clearTimeout, now: Date.now }
 export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { locate?: typeof locate; metadataDir?: string } = runtime) {
   deactivate()
@@ -105,8 +129,8 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
   let workspace: string | null = null
   let ordinal = 0
   let revision = 0
-  const metadataDir = io.metadataDir ?? (process.platform === 'win32' && home === os.homedir()
-    ? join(process.env.APPDATA || join(home,'AppData','Roaming'),'Orca') : undefined)
+  const metadataDir = io.metadataDir ?? (home === os.homedir()
+    ? orcaDataDir(home, process.platform, process.env) : undefined)
   let titles = new Map<string,string>()
   let chats=new Map<string,string>()
   let titleStamp = ''
@@ -463,9 +487,13 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
               try { next=await io.readDelta(daemonFile,entry.cursor,valid) } catch { /* Try the bound JSONL. */ }
             }
             if (root && !next && valid()) {
-              const file=(!entry.cursor?.prompts && entry.cursor?.file) || await (io.locate ?? locate)(root,id,valid)
+              const file=(!entry.cursor?.prompts && entry.cursor?.file) ||
+                (entry.origin?.provider==='grok' && !io.locate
+                  ? await locateGrok(home,id,valid)
+                  : await (io.locate ?? locate)(root,id,valid))
               if (file && valid()) next=await io.readDelta(file,entry.cursor,valid)
             }
+            if (entry.origin?.provider==='codex' && next?.parser.thread && next.parser.thread!==id) next=undefined
             if (next) {
               snapshot=describe(key,entry,agent,'当前任务 · 未拆分计划',next)
               const p=next.parser, chat=entry.origin?.chat

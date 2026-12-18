@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { providerRoot, readDelta, type Cursor } from './reader'
+import { locateClaude, locateGrok, providerRoot, readDelta, type Cursor } from './reader'
 import { grokChild, grokFile } from './grok'
 import { safeId, settled, stateOf, type Link } from './links'
 import { cleanUserPrompt } from './prompts'
@@ -42,13 +42,15 @@ async function confined(root:string,file:string) {
   const rel=relative(root,file)
   if (!rel || rel.startsWith('..') || rel.includes(':') || rel.startsWith(sep)) return
   try {
-    if ((await fs.lstat(root)).isSymbolicLink()) return
+    if (!(await fs.lstat(root)).isDirectory()) return
     let dir=root
     for (const part of rel.split(sep)) {
       dir=join(dir,part)
-      if ((await fs.lstat(dir)).isSymbolicLink()) return
+      const stat=await fs.lstat(dir)
+      if (dir===file ? !stat.isFile() : !stat.isDirectory()) return
     }
-    if (relative(await fs.realpath(root),await fs.realpath(dir))!==rel) return
+    const actual=relative(await fs.realpath(root),await fs.realpath(dir))
+    if (actual!==rel && (process.platform!=='darwin' || actual.normalize('NFC')!==rel.normalize('NFC'))) return
     return dir
   } catch { return }
 }
@@ -81,29 +83,43 @@ async function dispatch(base:string,parent:Origin,ref:Link) {
   const record=await query(dbPath(base,'agent-session-domain'),`
     SELECT json_extract(record_json,'$.providerHandleChain[#-1].handle.provider') AS provider,
       coalesce(json_extract(record_json,'$.providerHandleChain[#-1].handle.threadId'),
-        json_extract(record_json,'$.providerHandleChain[#-1].handle.sessionId')) AS id,
-      json_extract(record_json,'$.launchDirectory') AS cwd
+        json_extract(record_json,'$.providerHandleChain[#-1].handle.sessionId')) AS id
     FROM agent_session_records r JOIN journal_chat_state j ON r.session_id=j.session_id
     WHERE r.session_id=? AND j.workspace_id=json_extract(record_json,'$.location.workspaceId') AND
       json_extract(record_json,'$.provider')=json_extract(record_json,'$.providerHandleChain[#-1].handle.provider')`,row.chat)
   if (!record || !safeId(record.id) || typeof record.provider!=='string' ||
     !['codex','claude','grok'].includes(record.provider)) return summary
-  return {link,id:record.id,provider:record.provider,chat:row.chat,dispatch:ref.id,cwd:record.cwd}
+  return {link,id:record.id,provider:record.provider,chat:row.chat,dispatch:ref.id}
 }
-export async function resolveEdge(home:string,base:string|undefined,parent:Origin,ref:Link):Promise<Edge|undefined> {
+
+// Parser forks copy receipts on every append. Cache by verified binding, never by cwd.
+const dispatchFiles=new Map<string,{file:string|null;until:number}>()
+async function dispatchFile(home:string,base:string|undefined,edge:Edge,valid:()=>boolean) {
+  const key=JSON.stringify([home,base,edge.provider,edge.chat,edge.id,edge.dispatch,edge.link.taskId])
+  const saved=dispatchFiles.get(key)
+  if (saved && saved.until>Date.now()) {
+    if (!saved.file) return
+    if (await confined(home,saved.file)) return saved.file
+  }
+  const find=edge.provider==='claude'?locateClaude:locateGrok
+  const file=await find(home,edge.id,valid)
+  if (valid()) {
+    dispatchFiles.set(key,{file,until:Date.now()+(file?30000:4000)})
+    if (dispatchFiles.size>128) dispatchFiles.delete(dispatchFiles.keys().next().value!)
+  }
+  return file??undefined
+}
+
+export async function resolveEdge(home:string,base:string|undefined,parent:Origin,ref:Link,valid=()=>true):Promise<Edge|undefined> {
   if (!safeId(ref.id)) return
   if (ref.kind==='orca') {
     const target=base && await dispatch(base,parent,ref)
     if (!target) return
     const edge:Edge=target
     if (target.provider==='codex') edge.file=(await codex(home,target.id))?.file
-    else if (target.provider==='grok' && (edge.file=await grokFile(home,target.id))) return edge
-    else if ('cwd' in target && typeof target.cwd==='string') {
-      const root=providerRoot(home,target.provider)!
-      const dir=target.cwd.replace(/[^A-Za-z0-9]/g,'-')
-      const path=target.provider==='claude'?join(root,dir,target.id+'.jsonl'):
-        join(root,dir.replace('--','-'),'agent-transcripts',target.id,target.id+'.jsonl')
-      edge.file=await confined(root,path)
+    else if (target.provider==='claude' || target.provider==='grok') {
+      if (target.provider==='grok') edge.file=await grokFile(home,target.id)
+      if (!edge.file && valid()) edge.file=await dispatchFile(home,base,edge,valid)
     }
     return edge
   }
@@ -159,7 +175,7 @@ export async function branches(ctx:TreeContext,source:TreeSource,depth=0):Promis
   const edges=new Map<string,Edge>()
   for (const ref of source.refs) {
     if (!ctx.valid() || ctx.count++>=128) break
-    const edge=await resolveEdge(ctx.home,ctx.base,source.origin,ref)
+    const edge=await resolveEdge(ctx.home,ctx.base,source.origin,ref,ctx.valid)
     if (!edge || !ctx.valid()) continue
     if (edge.link.grokCall) edge.parentEnded=source.parentEnded
     edges.set(ref.kind+':'+(ref.taskId??ref.id),edge)

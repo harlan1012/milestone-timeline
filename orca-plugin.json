@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "milestone-timeline",
   "name": "里程碑",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "跟进 Claude Code、Codex、Grok 和 Antigravity 的计划、子任务与历史轮次。Track agent plans, subtasks and past turns in Orca's sidebar.",
   "engines": {
     "orca": ">=1.4.312"

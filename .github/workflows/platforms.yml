@@ -1,0 +1,23 @@
+name: Milestone desktop compatibility
+on:
+  push:
+    branches: [ci/platforms-v0.5.5]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - run: node --test --test-reporter=spec tests/node.mjs

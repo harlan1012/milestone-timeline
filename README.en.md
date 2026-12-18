@@ -34,7 +34,7 @@ Can you trust the reading totals? Switch to **全部轮次** (All turns) and [re
 Requires Orca 1.4.312 or later and Git.
 
 ```sh
-orca plugin install harlan1012/milestone-timeline@v0.5.3
+orca plugin install harlan1012/milestone-timeline@v0.5.4
 ```
 
 Review the requested access and follow Orca's approval prompt. Click the flag labeled **里程碑** in your workspace's right sidebar. The panel updates automatically. Try this prompt.
@@ -43,4 +43,19 @@ Review the requested access and follow Orca's approval prompt. Click the flag la
 
 The read-only interface is currently in Simplified Chinese. Approve requests and edit tasks in the original chat. Structured agy plans work with both local CLI and native Orca sessions. Missing or ambiguous records can limit the view to a summary. Token estimates are for comparison only.
 
-**Privacy and access.** Orca asks for read access to workspace and agent information. The plugin runs in a trusted worker process with your user account's permissions. It reads session records locally without modifying or uploading them. Screenshots use sample data. [License](LICENSE)
+## Permissions and privacy
+
+**Session data stays on your computer.** Milestone Timeline opens the databases, indexes and logs below for read-only access. It never writes to those sources or uploads data over the network. When local storage is available, the panel saves only the two display preferences for time and token usage.
+
+Orca's `workspace:read` and `agent:read` permissions provide the current workspace, session list and status. The plugin runs as a `trusted-worker` with your user account's permissions. These two API permissions do not restrict the worker's file access.
+
+| Local source | What the plugin reads and why |
+| --- | --- |
+| `~/.claude`, `~/.codex`, `~/.grok`, `~/.gemini/antigravity*` | User requests, assistant replies, tool calls and usage from matching session logs and local databases, to show plans, subtasks and progress. |
+| Orca's `agent-session-domain.db`, `orca-profile-index.json` and `profiles/<id>/profile-state.db` | Records in `agent_session_records` and `journal_chat_state` to match sessions and titles to the active workspace, plus the active profile to identify the main chat. |
+| Orca's `bot-items.sqlite` and `orchestration.db` | Item and dispatch records to verify linked Orca items and subagent assignments. A verified child task may run in another workspace. |
+| Orca's `agy-sessions/<hash>/brain/…` and verified `GEMINI_HOME` session directories | Antigravity transcripts. If no transcript file is available, the plugin reconstructs the steps from that session's user messages, plan updates and Antigravity events in the `journal_items` table of `agent-session-domain.db`. |
+
+On Windows, Orca stores its internal SQLite databases, JSON index and session directories under `%APPDATA%\Orca`. We will migrate to public Orca Host APIs as they make the corresponding data available.
+
+Screenshots use sample data. [License](LICENSE)

@@ -34,7 +34,7 @@ Codex 在同步书签，Claude Code 已经完成夜间模式，Grok 正等你决
 需要 Orca 1.4.312 或更高版本和 Git。在终端运行
 
 ```sh
-orca plugin install harlan1012/milestone-timeline@v0.5.3
+orca plugin install harlan1012/milestone-timeline@v0.5.4
 ```
 
 核对权限并按 Orca 提示确认信任。打开工作区右侧栏的旗帜图标 **「里程碑」**，会话进度会自动更新。第一次使用，可以试试这条提示。
@@ -43,4 +43,19 @@ orca plugin install harlan1012/milestone-timeline@v0.5.3
 
 插件界面目前为简体中文。面板只读，确认或修改任务仍在原会话中进行。支持读取本机 agy 命令行和 Orca 原生会话的结构化计划。记录缺失或无法确认归属时，面板可能只显示摘要。Token 为估算值，不能用于结算。
 
-**隐私与权限**　Orca 会请求读取工作区和 Agent 信息。插件在受信任的独立进程中以当前用户权限运行，只在本机读取会话记录，不修改或上传会话内容。截图均使用示例数据。[许可](LICENSE)
+## 权限和隐私
+
+**会话数据只在本机处理。** 里程碑以只读方式访问下列数据库、索引和日志，不写入这些数据源，也不通过网络上传数据。面板仅在本地存储可用时保存「时间」和「消耗」两个开关的设置。
+
+Orca 的 `workspace:read` 和 `agent:read` 权限用于获取当前工作区、会话列表和运行状态。插件以 `trusted-worker` 模式运行，拥有当前用户的本机权限。这两项 API 权限不限制进程的文件访问。
+
+| 本机数据源 | 用途 |
+| --- | --- |
+| `~/.claude`、`~/.codex`、`~/.grok`、`~/.gemini/antigravity*` | 从匹配的会话日志和本地数据库读取用户请求、助手回复、工具调用和用量，展示计划、子任务和进度。 |
+| Orca 的 `agent-session-domain.db`、`orca-profile-index.json` 和 `profiles/<id>/profile-state.db` | 从 `agent_session_records` 和 `journal_chat_state` 匹配当前工作区的会话和标题，结合当前配置识别主聊天。 |
+| Orca 的 `bot-items.sqlite` 和 `orchestration.db` | 核实关联事项及子 Agent 的派发关系。已确认的子任务可能位于另一个工作区。 |
+| Orca 的 `agy-sessions/<hash>/brain/…` 和已核实的 `GEMINI_HOME` 会话目录 | 读取 Antigravity 会话日志。找不到日志文件时，从 `agent-session-domain.db` 的 `journal_items` 读取该会话的用户消息、计划更新和 Antigravity 事件，还原步骤。 |
+
+Windows 上的 Orca 内部 SQLite 数据库、JSON 索引和会话目录位于 `%APPDATA%\Orca` 下。待 Orca 公开的 Host API 提供相应数据后，我们会改用这些 API。
+
+截图均使用示例数据。[许可](LICENSE)

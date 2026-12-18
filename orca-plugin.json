@@ -3,7 +3,7 @@
   "id": "milestone-timeline",
   "name": "里程碑",
   "version": "0.5.2",
-  "description": "里程碑 Milestone Timeline 在 Orca 右侧栏汇总 Claude Code、Codex 和 Grok 的会话进度。查看当前步骤、关联事项、子 Agent 和历史轮次，找到需要你确认的任务。",
+  "description": "在 Orca 右侧栏跟进 AI 会话、子任务和历史计划。Track AI sessions, subtasks, and past plans in Orca's sidebar.",
   "engines": {
     "orca": ">=1.4.312"
   },
@@ -52,7 +52,7 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "里程碑深色面板用松林书屋示例展示三个 AI 会话，分别运行中、已完成和待确认"
+    "alt": "松林书屋示例。Codex 和 Antigravity 正在工作，Claude Code 已完成，Grok 等待确认。"
   },
   "screenshots": [
     {
@@ -72,8 +72,8 @@
     },
     {
       "path": "assets/sessions.png",
-      "alt": "示例数据：浅色面板中的书签同步、夜间模式和书单导入",
-      "caption": "逐个查看会话进度，找到需要确认的请求。"
+      "alt": "浅色面板示例。书签同步、夜间模式、书单导入和封面校对四个会话。",
+      "caption": "在多个会话中找到待确认的请求。Antigravity（agy）仅显示 Orca 提供的任务标题和状态。"
     }
   ]
 }

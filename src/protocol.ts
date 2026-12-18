@@ -20,6 +20,8 @@ export interface Subtask {
 export interface Milestone {
   id: string
   title: string
+  implicitTitle?: boolean
+  homeChat?: boolean
   note?: string
   status: MilestoneStatus
   subtasks: Subtask[]
@@ -38,6 +40,7 @@ export interface ChildAgent extends Branch {
   key: string
   name: string
   task: string
+  implicitTask?: boolean
   state: ChildState
   model?: string
   effort?: string
@@ -49,6 +52,8 @@ export interface ChildAgent extends Branch {
   durationMs?: number
 }
 export interface SessionSnapshot extends Branch {
+  homeChat?: boolean
+  implicitTask?: boolean
   turnNumber?: number
   tokens?: number
   historyUpdates?: Record<number,Branch>
@@ -80,6 +85,8 @@ export interface WorkspaceSnapshot {
 }
 
 export interface HistoryTurn extends Branch {
+  untitled?: boolean
+  itemStatuses?: Pick<Milestone, 'title' | 'status'>[]
   model?: string
   effort?: string
   number: number

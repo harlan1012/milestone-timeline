@@ -75,8 +75,10 @@ function fallback(snapshot: SessionSnapshot, agent: Agent, cursor?: Cursor) {
     agent.state === 'done' ? 'done' : 'blocked'
   const start = turn?.startedAt ?? (status !== 'done' && agent.stateStartedAt || undefined)
   snapshot.unplanned = true
+  if (!turn?.promptTitle && !snapshot.taskTitle) snapshot.implicitTask = true
   snapshot.milestones = [{
     id: 'current_task', title, status,
+    ...(snapshot.homeChat && !turn?.promptTitle && !agent.task?.title ? {homeChat:true} : {}),
     ...(start ? { startedAt: start } : {}),
     ...(start && status === 'done' && agent.stateStartedAt >= start ? { endedAt: agent.stateStartedAt } : {}),
     ...(turn?.tokens ? { tokens: turn.tokens } : {}),
@@ -132,6 +134,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
   const metadataDir = io.metadataDir ?? (home === os.homedir()
     ? orcaDataDir(home, process.platform, process.env) : undefined)
   let titles = new Map<string,string>()
+  let homeChats = new Set<string>()
   let chats=new Map<string,string>()
   let titleStamp = ''
   let checkTitlesAt = 0
@@ -180,6 +183,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
     ordinal = 0
     workspace = null
     titles.clear()
+    homeChats.clear()
     titleStamp = ''
     signature = ''
   }
@@ -223,6 +227,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       ...cursor?.parser.modelInfo(agent.agent ?? ''),
       agentName: agent.agent, agentState: agent.state,
       sessionTitle: cleanUserPrompt(agent.title) || null,
+      ...(homeChats.has(key) ? {homeChat:true} : {}),
       taskTitle: cleanUserPrompt(agent.task?.title) || cleanUserPrompt(agent.title) || null,
       sourceLabel: parsed?.sourceLabel ?? label,
       milestones: parsed?.milestones ?? []
@@ -308,9 +313,11 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
           milestones: parsed?.milestones ?? [], tokens: result.parser.turn.tokens
         }
         if (items.length) {
+          turn.itemStatuses=items.map(({title,status})=>({title,status}))
           const label={active:'进行中',done:'已完成',pending:'待办',blocked:'等待中',cancelled:'已取消',failed:'失败',skipped:'已跳过'}
           turn.sourceLabel='Orca 事项 · '+items.map(m=>(items.length>1?m.title+' ':'')+label[m.status]).join('、')
         }
+        if (items.length!==1 && !result.parser.turn.promptTitle) turn.untitled=true
         if (entry.origin && result.parser.links.nodes.size && pages===entry.pages) {
           const source={origin:{...entry.origin,file:cursor.file,agyRoot:cursor.agyRoot,dispatch:result.parser.worker?.dispatch},
             refs:Array.from(result.parser.links.nodes.values()),milestones:turn.milestones}
@@ -353,7 +360,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
         workspace = ctx?.workspaceId ?? null
         if (hadSessions && workspace) {
           orca.panels.post('milestone.updated', { epoch, seq: ++sequence, updatedAt: io.now(),
-            workspaceId: workspace, workspaceName: ctx?.displayName || '里程碑', branch: ctx?.branch || '',
+            workspaceId: workspace, workspaceName: ctx?.displayName || '', branch: ctx?.branch || '',
             message: '正在读取当前工作区…', sessions: [] })
         }
       }
@@ -376,16 +383,19 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       const stamp = JSON.stringify(bindings.map(b=>b.key).sort())
       if (force || stamp !== titleStamp || io.now() >= checkTitlesAt) {
         const fresh=new Map<string,string>()
-        const resolved = await readTitles(metadataDir,workspace,bindings,fresh)
+        const homes = new Set<string>()
+        const resolved = await readTitles(metadataDir,workspace,bindings,fresh,homes)
         if (!valid()) return cancel()
         chats=fresh
         titles = resolved
+        homeChats = homes
         titleStamp = stamp
         checkTitlesAt = io.now() + 15000
       }
     } else {
       chats.clear()
       titles.clear()
+      homeChats.clear()
       titleStamp = ''
     }
     for (const [key, agent] of rows) {
@@ -430,7 +440,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       if (suppressed.size===entries.size) suppressed.clear()
       const snapshot: WorkspaceSnapshot = {
         epoch, seq: ++sequence, updatedAt: io.now(),
-        workspaceId: ctx?.workspaceId ?? null, workspaceName: ctx?.displayName || '里程碑',
+        workspaceId: ctx?.workspaceId ?? null, workspaceName: ctx?.displayName || '',
         branch: ctx?.branch || '',
         ...(failed ? { message: '暂时无法读取工作区 · 等待重试' } : {}),
         sessions: Array.from(entries, ([key, entry]) => entry.snapshot ??
@@ -472,6 +482,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
         const root = id && providerRoot(home, agent.agent ?? '')
         if (incremental && entry.snapshot && !changed.has(key) && entry.due > io.now() &&
           entry.snapshot.agentState === agent.state && entry.snapshot.sessionTitle === agent.title &&
+          !!entry.snapshot.homeChat === homeChats.has(key) &&
           entry.snapshot.taskTitle === (agent.task?.title || agent.title)) continue
         changed.delete(key)
         let next: Cursor | undefined

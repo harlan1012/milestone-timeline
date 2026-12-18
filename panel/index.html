@@ -117,7 +117,7 @@
       .single, .single .session { gap: 6px }
       .single .session-summary { padding-bottom: 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px }
       .multiple .session { border: 1px solid var(--border); border-radius: 8px; padding: 9px }
-      .multiple .session-summary { background: var(--surface); margin: -9px -9px 0; padding: 7px 9px; border-radius: 7px 7px 0 0 }
+      .multiple .present > .session-summary { background: var(--surface); margin: -9px -9px 0; padding: 7px 9px; border-radius: 7px 7px 0 0 }
       .multiple .header { border: none; padding: 0 }
       #scope, .more {
         font: inherit; font-size: 11px; color: var(--text); background: var(--bg);
@@ -372,6 +372,7 @@
         accent-color: var(--indigo);
         cursor: pointer;
       }
+      .toggle-chip { white-space: nowrap }
 
       .node-note {
         margin-top: 2px;
@@ -479,6 +480,7 @@
         color: var(--text);
       }
 
+      .empty-title, .empty-desc, .past, .node-note { overflow-wrap: anywhere }
       .empty-desc {
         font-size: 11.5px;
         color: var(--text-muted);
@@ -493,12 +495,18 @@
       .node-metrics, .sub-metrics { white-space: nowrap }
       .node-count { margin-left: -2px }
       .node { grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px }
+      html:lang(en) .header-top > .title-wrap { flex-basis: 100px }
+      html:lang(en) .node-head { flex-wrap: wrap }
+      html:lang(en) .node-head .node-title { min-width: min(50px, 35%); max-width: 100% }
       :focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px }
       .tokens, .sub-tokens { cursor: help }
       @media (max-width: 315px) {
+        html:lang(en) .header-top > .title-wrap { flex-basis: 100% }
+        html:lang(en) .toggle-chip { padding-inline: 3px }
+        html:lang(en) #scope { padding-inline: 4px }
         .app { padding: 9px 8px }
         .multiple .session { padding: 7px }
-        .multiple .session-summary { margin: -7px -7px 0; padding: 6px 7px }
+        .multiple .present > .session-summary { margin: -7px -7px 0; padding: 6px 7px }
         .node-head { gap: 4px }
         .node-metrics, .sub-metrics { gap: 4px }
         .subtasks { padding: 5px 6px }
@@ -584,8 +592,8 @@
                 <div id="all" role="option" aria-selected="false">全部轮次</div>
               </div>
             </div>
-            <label class="toggle-chip" title="显示阶段与子任务持续时间"><input type="checkbox" id="chk-duration">时间</label>
-            <label class="toggle-chip" title="显示任务 Token 消耗"><input type="checkbox" id="chk-tokens">消耗</label>
+            <label class="toggle-chip" title="显示阶段与子任务持续时间"><input type="checkbox" id="chk-duration"><span>时间</span></label>
+            <label class="toggle-chip" title="显示任务 Token 消耗"><input type="checkbox" id="chk-tokens"><span>消耗</span></label>
           </div>
         </div>
       </div>
@@ -613,6 +621,59 @@
       }
       let showDuration = preference('showDuration')
       let showTokens = preference('showTokens')
+
+      // The host owns the UI language. Keep session content and user settings untouched.
+      let english = false
+      function t(zh, en) { return english ? en : zh }
+      function updateScopeLabel() {
+        const scope = document.getElementById('scope')
+        const label = document.getElementById(allTurns ? 'all' : 'current').textContent
+        scope.textContent = label
+        scope.setAttribute('aria-label', t('显示范围，', 'Show, ') + label)
+      }
+      function syncLocale() {
+        const locale = typeof window.orca?.locale === 'string' ? window.orca.locale.trim() : ''
+        const next = !!locale && !/^zh(?:[-_]|$)/i.test(locale)
+        if (english === next) return
+        english = next
+        document.documentElement.lang = t('zh-CN', 'en')
+        document.title = t('里程碑', 'Milestones')
+        document.getElementById('current').textContent = t('当前任务', 'Current task')
+        document.getElementById('all').textContent = t('全部轮次', 'All turns')
+        document.getElementById('choices').setAttribute('aria-label', t('显示范围', 'Show'))
+        updateScopeLabel()
+        const duration = document.getElementById('chk-duration').parentElement
+        const tokens = document.getElementById('chk-tokens').parentElement
+        duration.title = t('显示阶段与子任务持续时间', 'Show milestone and subtask durations')
+        duration.querySelector('span').textContent = t('时间', 'Time')
+        tokens.title = t('显示任务 Token 消耗', 'Show estimated token usage')
+        tokens.querySelector('span').textContent = t('消耗', 'Tokens')
+        render()
+      }
+
+      // Only exact worker labels are translated. Titles, names and model IDs bypass this map.
+      const workerLabels = {
+        '读取文件':'Read file', '搜索代码':'Search code', '修改文件':'Edit file',
+        '等待子任务':'Wait for subtasks', '派发子任务':'Assign subtasks', '管理子任务':'Manage subtasks',
+        '搜索网页':'Search the web', '查看目录':'List directory', '请求确认':'Request confirmation',
+        '更新当前任务':'Update current task', '更新计划':'Update plan', '运行测试':'Run tests',
+        '执行命令':'Run command', '调用工具':'Use tool', '检查发布状态':'Check release status',
+        'AI 会话 · TodoWrite':'AI session · TodoWrite', 'AI 会话 · update_plan':'AI session · update_plan',
+        'AI 回复 · 任务清单':'AI response · Checklist', 'Orca 事项':'Orca item',
+        '未拆分计划':'No plan yet', '当前任务 · 未拆分计划':'Current task · No plan yet',
+        '当前任务 · 暂无可读记录':'Current task · No readable records',
+        '正在读取当前工作区…':'Loading workspace…', '正在读取会话记录…':'Loading session…',
+        '暂时无法读取工作区 · 等待重试':'Workspace unavailable · Retrying…',
+        '会话记录暂不可用 · 等待重试':'Session unavailable · Retrying…',
+        '暂时无法读取 · 等待重试':'Unable to load · Retrying…'
+      }
+      function workerText(value) {
+        return english && Object.hasOwn(workerLabels, value) ? workerLabels[value] : value
+      }
+      function tokenHint(n, turn = false) {
+        return t(turn ? '本轮估算消耗 ' : '估算消耗 ', turn ? 'Estimated for this turn · ' : 'Estimated usage · ') +
+          Number(n) + (english && Number(n) === 1 ? ' token' : ' tokens')
+      }
 
       function formatTokens(n) {
         if (typeof n !== 'number' || n <= 0) return ''
@@ -658,13 +719,13 @@
 
       function formatDuration(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000))
-        if (sec < 60) return sec + '秒'
+        if (sec < 60) return sec + t('秒', 's')
         const min = Math.floor(sec / 60)
         const rem = sec % 60
-        if (min < 60) return rem ? min + '分' + rem + '秒' : min + '分'
+        if (min < 60) return min + t('分', 'm') + (rem ? t('', ' ') + rem + t('秒', 's') : '')
         const hr = Math.floor(min / 60)
         const m = min % 60
-        return m ? hr + '小时' + m + '分' : hr + '小时'
+        return hr + t('小时', 'h') + (m ? t('', ' ') + m + t('分', 'm') : '')
       }
 
       function durationLabel(item) {
@@ -698,22 +759,48 @@
         return '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3.2" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/></svg>'
       }
 
+      function pill(kind, label) {
+        return '<span class="pill pill-' + kind + '">' + label + '</span>'
+      }
+
+      function taskState(status, past = false) {
+        switch (status) {
+          case 'failed': return t('失败', 'Failed')
+          case 'skipped': return t('已跳过', 'Skipped')
+          case 'cancelled': return t('已取消', 'Canceled')
+          case 'active': return past ? t('当时进行中', 'Was active') : t('进行中', 'Active')
+          case 'done': return t('完成', 'Done')
+          case 'blocked': return t('阻塞', 'Blocked')
+          default: return t('待办', 'Pending')
+        }
+      }
+
       function statusPill(status, past) {
-        if (status === 'failed') return '<span class="pill pill-blocked">失败</span>'
-        if (status === 'skipped') return '<span class="pill pill-idle">已跳过</span>'
-        if (status === 'cancelled') return '<span class="pill pill-idle">已取消</span>'
-        if (past && status === 'active') return '<span class="pill pill-idle">当时进行中</span>'
-        if (status === 'done') return '<span class="pill pill-done">完成</span>'
-        if (status === 'active') return '<span class="pill pill-active">进行中</span>'
-        if (status === 'blocked') return '<span class="pill pill-blocked">阻塞</span>'
-        return '<span class="pill pill-pending">待办</span>'
+        const kind = status === 'failed' ? 'blocked'
+          : status === 'skipped' || status === 'cancelled' || (past && status === 'active') ? 'idle'
+          : status
+        return pill(kind, taskState(status, past))
       }
 
       function agentPill(state) {
-        if (state === 'working') return '<span class="pill pill-active">运行中</span>'
-        if (state === 'waiting' || state === 'blocked') return '<span class="pill pill-blocked">待确认</span>'
-        if (state === 'done') return '<span class="pill pill-done">已完成</span>'
-        return '<span class="pill pill-idle">空闲</span>'
+        if (state === 'working') return pill('active', t('运行中', 'Running'))
+        if (state === 'waiting' || state === 'blocked') return pill('blocked', t('待确认', 'Needs input'))
+        if (state === 'done') return pill('done', t('已完成', 'Done'))
+        return pill('idle', t('空闲', 'Idle'))
+      }
+
+      function sessionName(snap) {
+        return snap?.homeChat ? t('主聊天', 'Main chat') : snap?.sessionTitle
+      }
+
+      function sourceName(snap) {
+        if (english && snap.itemStatuses?.length) {
+          const many = snap.itemStatuses.length > 1
+          return (many ? 'Orca items · ' : 'Orca item · ') + snap.itemStatuses.map(item =>
+            (many ? item.title + ' ' : '') + (item.status === 'blocked' ? 'Waiting' : taskState(item.status))
+          ).join(', ')
+        }
+        return workerText(snap.sourceLabel || '')
       }
 
       // Keep mounted controls, animations and scroll position when only metrics change.
@@ -754,7 +841,7 @@
       function bindModelTips() {
         const tip = document.getElementById('model-tip')
         const root = document.getElementById('root')
-        let anchor, key, timer
+        let anchor, key, timer, scale
         const observer = new MutationObserver(position)
         function hide() {
           clearTimeout(timer)
@@ -798,6 +885,7 @@
           if (anchor===el) return
           hide()
           anchor = el
+          scale = window.visualViewport?.scale
           key = el.closest('[data-tree]')?.dataset.tree
           position()
           if (anchor) observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,
@@ -832,7 +920,10 @@
         document.addEventListener('visibilitychange',hide)
         window.addEventListener('blur',hide)
         window.addEventListener('resize',hide)
-        window.visualViewport?.addEventListener('resize',hide)
+        // Chromium also resizes the visual viewport when a scrollbar appears.
+        window.visualViewport?.addEventListener('resize', () => {
+          if (anchor) window.visualViewport.scale === scale ? position() : hide()
+        })
         window.visualViewport?.addEventListener('scroll',hide)
       }
 
@@ -840,11 +931,11 @@
         const list = snap.children || []
         if (!list.length) return ''
         const done = list.filter(c=>c.state==='done').length
-        const sub = showTokens && snap.childTokens ? '<span title="仅统计可独立核实的叶节点，不与父级相加">子用量约 '+formatTokens(snap.childTokens)+' tokens</span>' : ''
+        const sub = showTokens && snap.childTokens ? '<span title="'+t('仅统计可独立核实的叶节点，不与父级相加','Only verified leaf agents are counted. Parent usage is excluded.')+'">'+t('子用量约 ', 'Subagents ≈ ')+formatTokens(snap.childTokens)+' tokens</span>' : ''
         const descendants = items=>items.flatMap(c=>[c,...descendants(c.children||[])])
         const all=descendants(list)
-        const total=all.length>list.length?' <span>含下级 '+all.filter(c=>c.state==='done').length+'/'+all.length+'</span>':''
-        return '<div class="agent-count"><strong>子 Agent · '+done+'/'+list.length+' 已完成</strong>'+total+sub+'</div>'
+        const total=all.length>list.length?' <span>'+t('含下级 ', 'All levels ')+all.filter(c=>c.state==='done').length+'/'+all.length+'</span>':''
+        return '<div class="agent-count"><strong>'+t('子 Agent', 'Subagents')+' · '+done+'/'+list.length+t(' 已完成', ' done')+'</strong>'+total+sub+'</div>'
       }
 
       function tree(snap, past, prefix, phase) {
@@ -852,7 +943,8 @@
         if (!list.length) return ''
         return '<div class="branches">'+list.map(c=>{
           const key = prefix+'/'+c.key
-          const state = ({done:'已完成',working:'运行中',waiting:'等待中',failed:'失败',cancelled:'已取消',pending:'待执行'})[c.state] || '状态未知'
+          const state = ({done:t('已完成','Done'),working:past?t('当时运行中','Was running'):t('运行中','Running'),
+            waiting:t('等待中','Waiting'),failed:t('失败','Failed'),cancelled:t('已取消','Canceled'),pending:t('待执行','Pending')})[c.state] || t('状态未知','Unknown')
           const icon = ({working:'active',done:'done',failed:'blocked',waiting:'blocked'})[c.state] || 'pending'
           const live = !past && c.startedAt && !c.endedAt && ['working','waiting'].includes(c.state)
           const time = showDuration && c.durationMs!=null ? formatDuration(c.durationMs) : showDuration && (live || c.endedAt) ? durationLabel({...c,status:icon}) : ''
@@ -861,14 +953,14 @@
           return `<details class="branch" data-tree="${escapeHtml(key)}" open>
             <summary><span class="sub-icon">${subIconSvg(icon)}</span>
               <span class="turn-title" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</span>
-              <span class="pill pill-${icon}">${past && c.state==='working'?'当时运行中':state}</span></summary>
+              <span class="pill pill-${icon}">${state}</span></summary>
             <div class="agent-body">
-              <div class="agent-task">${escapeHtml(c.task)}</div>
-              ${modelLine(c,past?'历史子 Agent':'子 Agent')}
+              <div class="agent-task">${escapeHtml(c.implicitTask ? t('子任务','Subtask') : c.task)}</div>
+              ${modelLine(c,past?t('历史子 Agent','Past subagent'):t('子 Agent','Subagent'))}
               <div class="agent-meta">
               ${time?`<span class="duration"${live?' data-live-start="'+Number(c.startedAt)+'"':''}>${time}</span>`:''}
-              ${tokens?`<span class="tokens" title="估算消耗 ${Number(c.tokens)} tokens">${tokens} tokens</span>`:''}
-              ${c.action?'<span>最近操作 · '+escapeHtml(c.action)+'</span>':''}
+              ${tokens?`<span class="tokens" title="${tokenHint(c.tokens)}">${tokens} tokens</span>`:''}
+              ${c.action?'<span>'+t('最近操作','Latest action')+' · '+escapeHtml(workerText(c.action))+'</span>':''}
               </div>${counts(c)}${plan}
             </div></details>`
         }).join('')+'</div>'
@@ -881,12 +973,17 @@
         const prog = computeProgress(milestones)
         const planned = milestones.length > 0 && !snap.unplanned && milestones[0].id !== 'current_task'
 
-        const title = escapeHtml(snap.sessionTitle || snap.taskTitle || '会话 #' + snap.ordinal)
+        const title = escapeHtml(sessionName(snap) || snap.taskTitle || t('会话 #','Session #') + snap.ordinal)
         const provider = escapeHtml(snap.agentName || 'AI')
         const timelineHtml = `<div class="timeline">${milestones
                 .map((m,i) => {
                   const subs = m.subtasks || []
                   const doneSubs = subs.filter((s) => s.status === 'done').length
+                  const task = escapeHtml(m.implicitTitle ? t('当前任务清单', 'Task checklist')
+                    : m.homeChat ? t('主聊天', 'Main chat')
+                    : snap.implicitTask && m.id === 'current_task'
+                      ? (m.status === 'active' ? t('正在执行当前会话任务', 'Working on the current task') : t('当前会话任务', 'Current task'))
+                      : m.title)
                   const phaseTime = showDuration && (!past || m.endedAt != null) ? durationLabel(m) : ''
                   const phaseTokens = showTokens ? formatTokens(m.tokens) : ''
                   const phaseLive =
@@ -907,9 +1004,9 @@
                               (s.status === 'active' || s.status === 'blocked')
                             return `
                               <div class="subtask">
-                                <span class="sub-icon">${subIconSvg(s.status)}</span>
+                                <span class="sub-icon" role="img" aria-label="${taskState(s.status, past)}">${subIconSvg(s.status)}</span>
                                 <span class="sub-text ${s.status}" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span>
-                                ${subTime || subTok ? `<span class="sub-metrics">${subTime ? `<span class="sub-duration ${subLive ? 'live' : ''}"${subLive ? ` data-live-start="${s.startedAt}"` : ''}>${subTime}</span>` : ''}${subTok ? `<span class="sub-tokens" title="估算消耗 ${s.tokens} tokens">${subTok}</span>` : ''}</span>` : ''}
+                                ${subTime || subTok ? `<span class="sub-metrics">${subTime ? `<span class="sub-duration ${subLive ? 'live' : ''}"${subLive ? ` data-live-start="${s.startedAt}"` : ''}>${subTime}</span>` : ''}${subTok ? `<span class="sub-tokens" title="${tokenHint(s.tokens)}">${subTok}</span>` : ''}</span>` : ''}
                               </div>
                             `
                           })
@@ -923,13 +1020,13 @@
                       </div>
                       <div class="content">
                         <div class="node-head">
-                          <span title="${escapeHtml(m.title)}" class="node-title ${m.status === 'pending' ? 'dim' : ''}">${escapeHtml(m.title)}</span>
+                          <span title="${task}" class="node-title ${m.status === 'pending' ? 'dim' : ''}">${task}</span>
                           ${statusPill(m.status, past)}
                           ${planned && subs.length > 0 ? `<span class="node-count">${doneSubs}/${subs.length}</span>` : ''}
-                          ${phaseTime || phaseTokens ? `<span class="node-metrics">${phaseTime ? `<span class="duration ${phaseLive ? 'live' : ''}"${phaseLive ? ` data-live-start="${m.startedAt}"` : ''}>${phaseTime}</span>` : ''}${phaseTokens ? `<span class="tokens" title="估算消耗 ${m.tokens} tokens">${phaseTokens}</span>` : ''}</span>` : ''}
+                          ${phaseTime || phaseTokens ? `<span class="node-metrics">${phaseTime ? `<span class="duration ${phaseLive ? 'live' : ''}"${phaseLive ? ` data-live-start="${m.startedAt}"` : ''}>${phaseTime}</span>` : ''}${phaseTokens ? `<span class="tokens" title="${tokenHint(m.tokens)}">${phaseTokens}</span>` : ''}</span>` : ''}
                         </div>
                         ${m.note ? `<div class="node-note">${escapeHtml(m.note)}</div>` : ''}
-                        ${subHtml && planned ? `<details class="steps" data-tree="${escapeHtml(prefix+'#'+(m.id??i))}" open><summary>子任务 ${doneSubs}/${subs.length}</summary>${subHtml}</details>` : subHtml}
+                        ${subHtml && planned ? `<details class="steps" data-tree="${escapeHtml(prefix+'#'+(m.id??i))}" open><summary>${t('子任务','Subtasks')} ${doneSubs}/${subs.length}</summary>${subHtml}</details>` : subHtml}
                         ${planned && m.id ? tree(snap,past,prefix,m.id) : ''}
                       </div>
                     </div>
@@ -944,19 +1041,19 @@
               <span class="session-agent" title="${provider}">${provider}</span>
               ${agentPill(snap.agentState)}
             </div>` : ''}
-            ${modelLine(snap,past?'历史轮次':'最近一轮')}
+            ${modelLine(snap,past?t('历史轮次','Past turn'):t('最近一轮','Latest turn'))}
             ${!past && (allTurns || (planned && hasChildren)) && (snap.previousCount || snap.promptTitle || hasChildren) ? `<div class="current-turn">
-              <span class="pill pill-active">当前轮</span>
-              ${planned ? `<span class="turn-title" title="${escapeHtml(snap.promptTitle)}">${escapeHtml(snap.promptTitle || snap.taskTitle || '当前任务')}</span>` : ''}
+              ${pill('active', t('当前轮', 'Current turn'))}
+              ${planned ? `<span class="turn-title" title="${escapeHtml(snap.promptTitle)}">${escapeHtml(snap.promptTitle || snap.taskTitle || t('当前任务','Current task'))}</span>` : ''}
             </div>` : ''}
             ${planned ? `<div class="progress-track">
               <div class="progress-fill" style="width:${prog.percent}%"></div>
             </div>` : ''}
             <div class="meta-row">
-              ${planned ? `<span>${hasChildren?'主计划 ':''}${prog.percent}% · 里程碑 ${prog.doneM}/${prog.totalM}${prog.totalS > 0 ? ` · 子任务 ${prog.doneS}/${prog.totalS}` : ''}</span>` : ''}
-              ${hasChildren && planned && showTokens && snap.tokens?'<span>本轮约 '+formatTokens(snap.tokens)+' tokens</span>':''}
-              <span>${escapeHtml(snap.sourceLabel || '')}</span>
-              ${snap.action?'<span>最近操作 · '+escapeHtml(snap.action)+'</span>':''}
+              ${planned ? `<span>${hasChildren?t('主计划 ','Main plan '):''}${prog.percent}% · ${t('里程碑', 'Milestones')} ${prog.doneM}/${prog.totalM}${prog.totalS > 0 ? ` · ${t('子任务','Subtasks')} ${prog.doneS}/${prog.totalS}` : ''}</span>` : ''}
+              ${hasChildren && planned && showTokens && snap.tokens?'<span>'+t('本轮约 ', 'This turn ≈ ')+formatTokens(snap.tokens)+' tokens</span>':''}
+              <span>${escapeHtml(sourceName(snap))}</span>
+              ${snap.action?'<span>'+t('最近操作', 'Latest action')+' · '+escapeHtml(workerText(snap.action))+'</span>':''}
             </div>
           </div>
           ${timelineHtml}
@@ -1000,13 +1097,13 @@
           const {element} = entry
           const change=snap.historyUpdates?.[n]
           const turn=change?{...entry.turn,children:change.children,childTokens:change.childTokens}:entry.turn
-          const view = String(showTokens) + showDuration + JSON.stringify(change)
+          const view = String(english) + showTokens + showDuration + JSON.stringify(change)
           if (entry.view !== view) {
-            const title = escapeHtml(turn.title)
+            const title = escapeHtml(turn.untitled ? t('未命名任务', 'Untitled task') : turn.title)
             const tokens = showTokens ? formatTokens(turn.tokens) : ''
             const content = turn.milestones.length || turn.children?.length || turn.model || turn.action || turn.sourceLabel?.startsWith('Orca 事项') ? sessionHtml(turn, false, true)
-              : '<div class="meta-row">未拆分计划</div>'
-            update(element, `<summary><span class="turn-title" title="${title}">${title}</span>${tokens ? `<span class="tokens" title="本轮估算消耗 ${turn.tokens} tokens">${tokens}</span>` : ''}</summary><div class="past-body">${content}</div>`)
+              : '<div class="meta-row">'+t('未拆分计划', 'No plan yet')+'</div>'
+            update(element, `<summary><span class="turn-title" title="${title}">${title}</span>${tokens ? `<span class="tokens" title="${tokenHint(turn.tokens,true)}">${tokens}</span>` : ''}</summary><div class="past-body">${content}</div>`)
             entry.view = view
           }
           if (container.children[index] !== element) container.insertBefore(element, container.children[index] || null)
@@ -1016,16 +1113,27 @@
         if (!tail.isConnected) container.append(tail)
         if (!missing) {
           if (end > 1) {
-            if (tail.firstChild?.className === 'more' && state.remaining === end-1) return
-            state.remaining = end-1
-            tail.innerHTML = '<button class="more">显示更早轮次（剩余 ' + (end-1) + '）</button>'
-            tail.firstChild.onclick = () => { state.limit += 6; renderHistory(node, node.snap) }
+            if (tail.firstChild?.className !== 'more') {
+              const more = document.createElement('button')
+              more.className = 'more'
+              more.onclick = () => { state.limit += 6; renderHistory(node, node.snap) }
+              tail.replaceChildren(more)
+            }
+            const label = t('显示更早轮次（剩余 ' + (end-1) + '）', 'Earlier turns (' + (end-1) + ' left)')
+            if (tail.firstChild.textContent !== label) tail.firstChild.textContent = label
           } else tail.remove()
           return
         }
-        if (state.loading || state.timer || !valid()) return
+        const retry = t('历史暂不可用 · 等待重试', 'History unavailable · Retrying…')
+        const loading = t('正在读取历史轮次…', 'Loading earlier turns…')
+        if (state.loading || state.timer) {
+          const label = state.timer ? retry : loading
+          if (tail.textContent !== label) tail.textContent = label
+          return
+        }
+        if (!valid()) return
         state.loading = true
-        tail.textContent = '正在读取历史轮次…'
+        tail.textContent = loading
         let limit = 1
         while (state.retry===2000 && limit < 6 && missing-limit >= end && !state.items.has(missing-limit)) limit++
         window.orca.plugin.request('milestone.history', {
@@ -1045,7 +1153,7 @@
         }).catch(() => {
           if (!valid()) return
           state.loading = false
-          tail.textContent = '历史暂不可用 · 等待重试'
+          tail.textContent = t('历史暂不可用 · 等待重试', 'History unavailable · Retrying…')
           if (state.retry>=8000) void loadSnapshot()
           state.timer = setTimeout(() => {
             state.timer = null
@@ -1062,19 +1170,22 @@
         const rows = realSnapshot?.sessions || []
         const multi = rows.length > 1
         const single = rows.length === 1 ? rows[0] : null
-        const workspace = realSnapshot?.workspaceName || '里程碑'
-        const title = escapeHtml(single?.sessionTitle && single.sessionTitle !== workspace
-          ? workspace + ' · ' + single.sessionTitle : workspace)
+        const workspace = realSnapshot?.workspaceName || document.title
+        const name = sessionName(single)
+        const title = escapeHtml(name && name !== workspace
+          ? workspace + ' · ' + name : workspace)
         root.classList.toggle('multiple', multi)
         root.classList.toggle('single', !!single)
         update(document.getElementById('heading'),
           `<span class="session-name" title="${title}">${title}</span>` +
-          (multi ? `<span class="pill pill-idle">${rows.length} 个会话</span>` : single ? agentPill(single.agentState) : ''))
+          (multi ? `<span class="pill pill-idle">${rows.length} ${t('个会话', 'sessions')}</span>` : single ? agentPill(single.agentState) : ''))
         empty.hidden = !!rows.length
-        if (!rows.length && realSnapshot) {
-          empty.querySelector('.empty-title').textContent = realSnapshot.message || '当前工作区暂无 AI 会话'
-          empty.querySelector('.empty-desc').textContent = realSnapshot.message
-            ? (realSnapshot.message.includes('重试') ? '恢复连接后将自动更新。' : '') : '在这个工作区启动 AI 会话后，计划和任务进度会自动显示在这里。'
+        if (!rows.length) {
+          const message = realSnapshot ? realSnapshot.message : t('正在读取当前 AI 会话…', 'Loading AI sessions…')
+          empty.querySelector('.empty-title').textContent = workerText(message) || t('当前工作区暂无 AI 会话', 'No AI sessions in this workspace')
+          empty.querySelector('.empty-desc').textContent = message
+            ? (message.includes('重试') ? t('恢复连接后将自动更新。', 'Updates resume automatically when the connection returns.') : '')
+            : t('在这个工作区启动 AI 会话后，计划和任务进度会自动显示在这里。', 'Start an AI session in this workspace to see plans and progress here.')
         }
         const keys = new Set(rows.map(s => s.sessionKey))
         for (const [key, node] of blocks) {
@@ -1089,7 +1200,7 @@
             blocks.set(snap.sessionKey, node)
           }
           if (list.children[i] !== node) list.insertBefore(node, list.children[i] || null)
-          const view = JSON.stringify([multi, allTurns, showDuration, showTokens, snap])
+          const view = JSON.stringify([english, multi, allTurns, showDuration, showTokens, snap])
           if (view !== node.view) {
             update(node.firstElementChild, sessionHtml(snap, multi))
             node.view = view
@@ -1146,8 +1257,7 @@
         function choose(index) {
           allTurns=index===1
           options.forEach((el,i)=>el.setAttribute('aria-selected',String(i===index)))
-          scope.textContent=options[index].textContent
-          scope.setAttribute('aria-label','显示范围，'+scope.textContent)
+          updateScopeLabel()
           close()
           render()
         }
@@ -1223,6 +1333,7 @@
         try {
           const next = await window.orca.plugin.request('milestone.load')
           if (seq !== loadSeq) return
+          syncLocale()
           if (next) { accept(next); return }
         } catch { /* The host may be reloading the worker. */ }
         if (seq !== loadSeq || document.hidden || prior !== realSnapshot) return
@@ -1246,14 +1357,17 @@
       function init() {
         bindEvents()
         bindModelTips()
+        syncLocale()
         render()
         if (window.orca?.on) {
           window.orca.on('theme', (t) => {
             document.documentElement.className = t?.colorScheme === 'light' ? 'light' : 'dark'
+            syncLocale()
           })
         }
         if (window.orca?.plugin) {
           window.orca.plugin.on('milestone.updated', next => {
+            syncLocale()
             const prior = realSnapshot?.epoch
             accept(next)
             // An existing frame can outlive its worker. Reattach the active view once.
@@ -1261,6 +1375,7 @@
           })
           document.addEventListener('visibilitychange', () => {
             if (document.hidden) return pause()
+            syncLocale()
             ensureTick()
             updateLiveDurations()
             loadSnapshot()

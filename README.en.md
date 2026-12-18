@@ -1,6 +1,6 @@
 # Milestone Timeline
 
-[简体中文](README.md) · **English** · [Download the latest release](https://github.com/harlan1012/milestone-timeline/releases/latest)
+**English** · [简体中文](README.zh-CN.md) · [Download the latest release](https://github.com/harlan1012/milestone-timeline/releases/latest)
 
 **Four AI sessions are open. Which one needs you?** Follow progress in Orca's right sidebar while you work. Switch back to a conversation when an agent needs a decision.
 
@@ -10,7 +10,7 @@
 
 ### Find the session waiting for you
 
-Codex is syncing bookmarks, Claude Code has finished dark mode, and Grok needs your approval to merge duplicate books. Antigravity (agy) has finished **1 of 2 steps** in the cover check. It has verified the dimensions and is checking for cropped titles. Look for **待确认** (Needs input) to see which chat to open first. [See the session overview](assets/sessions.png)
+Codex is syncing bookmarks, Claude Code has finished dark mode, and Grok needs your approval to merge duplicate books. Antigravity (agy) has finished **1 of 2 steps** in the cover check. It has verified the dimensions and is checking for cropped titles. Look for **Needs input** to see which chat to open first. [See the session overview in Chinese](assets/sessions.png)
 
 ### See what's holding up a feature
 
@@ -20,7 +20,7 @@ Three agents are building full-text search. Expand the task to see that indexing
 
 ### Pick up where you left off
 
-Can you trust the reading totals? Switch to **全部轮次** (All turns) and [review the previous two plans](assets/history.png). Once you see that background time is excluded, you can get back to plotting the weekly trend.
+Can you trust the reading totals? Switch to **All turns** and [review the previous two plans](assets/history.png). Once you see that background time is excluded, you can get back to plotting the weekly trend.
 
 ## What the timeline shows
 
@@ -39,11 +39,11 @@ To install a specific version from the terminal, run the command below. On Linux
 orca plugin install harlan1012/milestone-timeline@v0.5.5
 ```
 
-Review the requested access and follow Orca's approval prompt. Click the flag labeled **里程碑** in your workspace's right sidebar. The panel updates automatically. Try this prompt.
+Review the requested access and follow Orca's approval prompt. Click the flag labeled **Milestones · 里程碑** in your workspace's right sidebar. The panel updates automatically. Try this prompt.
 
 > Plan three steps for offline reading. Cover caching, loading without a connection, and reconnecting. Update the plan as you finish each step.
 
-The read-only interface is currently in Simplified Chinese. Approve requests and edit tasks in the original chat. Structured agy plans work with both local CLI and native Orca sessions. Missing or ambiguous records can limit the view to a summary. Token estimates are for comparison only.
+The read-only sidebar follows Orca’s interface language. It displays Simplified Chinese for Chinese locales and English otherwise. Session names and task text stay in their original language. If a language change does not appear immediately, reload the panel or restart Orca. Approve requests and edit tasks in the original chat. Structured agy plans work with both local CLI and native Orca sessions. Missing or ambiguous records can limit the view to a summary. Token estimates are for comparison only.
 
 ## Permissions and privacy
 

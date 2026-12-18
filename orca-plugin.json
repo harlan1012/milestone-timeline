@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "milestone-timeline",
-  "name": "里程碑",
+  "name": "Milestone Timeline",
   "version": "0.5.5",
-  "description": "跟进 Claude Code、Codex、Grok 和 Antigravity 的计划、子任务与历史轮次。Track agent plans, subtasks and past turns in Orca's sidebar.",
+  "description": "See which AI sessions need your input. Track plans, subtasks and token usage across Claude Code, Codex, Grok and Antigravity in one sidebar. 里程碑 · 中文介绍见 README。",
   "engines": {
     "orca": ">=1.4.312"
   },
@@ -14,7 +14,7 @@
     "panels": [
       {
         "id": "orca-milestone",
-        "title": "里程碑",
+        "title": "Milestones · 里程碑",
         "icon": "flag",
         "entry": "panel/index.html"
       }
@@ -22,7 +22,7 @@
     "commands": [
       {
         "id": "refresh",
-        "title": "里程碑：刷新当前会话"
+        "title": "Refresh milestones · 刷新里程碑"
       }
     ],
     "events": [
@@ -51,29 +51,34 @@
   "license": "LicenseRef-Milestone-Free-Use",
   "icon": "assets/icon.png",
   "cover": {
-    "path": "assets/cover.png",
-    "alt": "松林书屋示例。四个会话中 Grok 等待确认，Antigravity 的封面校对已完成两步中的一步。"
+    "path": "assets/cover-en.png",
+    "alt": "Four AI sessions in one sidebar. Grok needs input and Antigravity has finished one of two steps."
   },
   "screenshots": [
     {
       "path": "assets/plan.png",
-      "alt": "示例数据：离线阅读的三个阶段，正在从本机加载文章",
-      "caption": "展开阶段，查看每一步的状态、时长和估算 Token。"
+      "alt": "An offline reader plan with three milestones and seven subtasks.",
+      "caption": "Check each step, elapsed time and estimated tokens."
+    },
+    {
+      "path": "assets/cover.png",
+      "alt": "里程碑中文介绍。四个会话中 Grok 待确认，Antigravity 正在校对封面。",
+      "caption": "中文介绍 · 在一个侧栏查看多个会话的计划、子任务与进度，优先处理待确认的请求。"
     },
     {
       "path": "assets/agents.png",
-      "alt": "示例数据：全文搜索事项下的索引、界面和测试三个子 Agent",
-      "caption": "查看关联事项、最近操作和并行子任务。"
+      "alt": "Three agents working on indexing, the search interface and tests.",
+      "caption": "Follow parallel agents and see which tasks are still running."
     },
     {
       "path": "assets/history.png",
-      "alt": "示例数据：当前阅读周报计划和前两轮计时计划",
-      "caption": "切换到全部轮次，回看前一轮如何处理后台计时。"
+      "alt": "A weekly reading report with the two earlier plans expanded.",
+      "caption": "Review past turns without searching through chat history."
     },
     {
       "path": "assets/sessions.png",
       "alt": "浅色面板示例。书签同步、夜间模式、书单导入和封面校对。agy 已核对封面尺寸，正在检查书名是否被裁切。",
-      "caption": "找出等待确认的会话，同时查看 Antigravity（agy）计划进度和最近操作。"
+      "caption": "Chinese interface · 侧栏跟随 Orca 界面语言，任务标题保留原文。"
     }
   ]
 }

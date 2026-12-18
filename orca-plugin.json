@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "milestone-timeline",
   "name": "里程碑",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "里程碑 Milestone Timeline 在 Orca 右侧栏汇总 Claude Code、Codex 和 Grok 的会话进度。查看当前步骤、关联事项、子 Agent 和历史轮次，找到需要你确认的任务。",
   "engines": {
     "orca": ">=1.4.312"

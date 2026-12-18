@@ -11,7 +11,7 @@
 需要 **Orca 1.4.312 或更高版本**、Git 和 Orca CLI。在终端运行以下命令（Linux 将 `orca` 换成 `orca-ide`）。
 
 ```sh
-orca plugin install harlan1012/milestone-timeline@v0.5.1
+orca plugin install harlan1012/milestone-timeline@v0.5.2
 ```
 
 1. 首次安装会停在信任确认。核对发布者 `harlan1012`、仓库、版本和下方权限。仅在信任代码时，执行 Orca 当次给出的完整 `--approve` 命令。

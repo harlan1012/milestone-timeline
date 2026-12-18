@@ -1,3 +1,27 @@
+// Grok can send these in separate text blocks ahead of the human request.
+const grokContext = new Set([
+  'available_subagent_types', 'user_info', 'project_layout', 'always_applied_workspace_rules',
+  'agent_requestable_workspace_rules', 'user_rules', 'agent_skills', 'available_skills',
+  'cloud_instructions', 'cloud_task_instructions', 'open_and_recently_viewed_files',
+  'instructions_update', 'mcp_instructions', 'mcp_file_system', 'mcp_file_system_servers',
+  'git_status', 'agent_transcripts', 'cursor_rules_context', 'attached_files',
+  'system_notification', 'task_notification', 'agent_notification'
+])
+
+// Only allowlisted names reach the regex. An inner close cannot end a truncated outer block.
+function afterGrokContext(text: string, name: string): string {
+  const tags = new RegExp('<(/?)'+name+'(?:\\s[^<>]*|/)?>','ig')
+  let depth = 0
+  let match
+  while ((match = tags.exec(text))) {
+    if (!depth && (match.index || match[1])) return ''
+    if (match[1]) depth--
+    else if (!match[0].endsWith('/>')) depth++
+    if (!depth) return text.slice(tags.lastIndex).trimStart()
+  }
+  return ''
+}
+
 // Consume only leading host envelopes. Once the request starts, operators and examples are literal.
 export function cleanUserPrompt(raw: unknown): string {
   if (typeof raw !== 'string') return ''
@@ -64,6 +88,11 @@ export function cleanUserPrompt(raw: unknown): string {
       text=tail.slice(label[0].length).trimStart()
       continue
     }
+    const grok = /^<\/?([\w-]+)(?=[\s/>]|$)/.exec(text)?.[1].toLowerCase()
+    if (grok && grokContext.has(grok)) {
+      text = afterGrokContext(text, grok)
+      continue
+    }
     const tag = text.match(/^<(quoted_room_history|environment_context|permissions instructions|INSTRUCTIONS|system|developer|tool_result|system[_-]reminder|timestamp|collaboration_mode|user_instructions|context|subagent_notification|task-notification|turn_aborted)(?:\s[^>]*)?>/i)
     if (tag) {
       const close = '</'+tag[1].toLowerCase()+'>'
@@ -73,7 +102,8 @@ export function cleanUserPrompt(raw: unknown): string {
       continue
     }
     if (/^<user_query>/i.test(text)) {
-      text = text.slice(12).replace(/<\/user_query>\s*$/i,'').trim()
+      // A trailing reminder may follow the query. Keep examples inside its outer pair.
+      text = (/^<user_query>([\s\S]*)<\/user_query>/i.exec(text)?.[1] ?? text.slice(12)).trim()
       continue
     }
     break

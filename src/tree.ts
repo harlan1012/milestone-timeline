@@ -222,9 +222,13 @@ export async function branches(ctx:TreeContext,source:TreeSource,depth=0):Promis
     const milestones=p?.result()?.milestones??[]
     const model=p?.modelInfo(edge.provider)
     const state=link.kind!=='orca' && !settled(link.state) && p?.endState ? p.endState:link.state
-    const task=link.grokCall?link.task||'子任务':p?.turn.promptTitle||link.task||'子任务'
+    // Antigravity's verified child header supplies a placeholder, not a user's task.
+    const explicit=link.grokCall || (link.kind==='antigravity' && p?.parentThread)
+      ? link.task : p?.turn.promptTitle||link.task
+    const task=explicit||'子任务'
     const name=link.name && link.name!==task?link.name:({antigravity:'Antigravity',codex:'Codex',claude:'Claude',grok:'Grok',orca:'Orca'}[edge.provider]||'AI')+' Agent'
     const node:ChildAgent={key:link.kind+':'+link.id,name,task,state,milestones,
+      ...(!explicit ? {implicitTask:true} : {}),
       startedAt:link.startedAt??p?.turn.startedAt,endedAt:link.endedAt??(settled(state)?p?.endedAt:undefined),
       tokens:p?.turn.tokens??link.tokens,model:model?.model??link.model,effort:model?.effort??link.effort,
       action:!settled(state)?p?.turn.action:undefined}

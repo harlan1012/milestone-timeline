@@ -137,6 +137,8 @@ for (const platform of ['win32','darwin','linux'] as const) {
         }
       } else data=await run(dir)
       assert.deepEqual(data.sessions.map(s=>s.sessionTitle),['主聊天','项目群','设计'])
+      assert.equal(data.sessions[0].homeChat,true)
+      assert.equal(data.sessions[1].homeChat,undefined)
       assert.equal(data.sessions[0].milestones[0].title,'准备发布')
       assert.equal(data.sessions[0].children?.length,1)
       assert.ok(!JSON.stringify(data).includes('其他会话不应显示'))

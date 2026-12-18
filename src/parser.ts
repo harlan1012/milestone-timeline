@@ -213,6 +213,7 @@ function extractFromMarkdown(text: string): Milestone[] {
         current = {
           id: `md_ms_${milestones.length}`,
           title: '当前任务清单',
+          implicitTitle: true,
           status: 'pending',
           subtasks: []
         }

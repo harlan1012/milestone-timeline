@@ -44,9 +44,9 @@ export async function readItems(base:string, chat:string, links:Links):Promise<M
 
 interface Binding { provider: string; id: string; key: string }
 
-// Optional Windows metadata adapter. Never select journal content or entire records.
+// Optional local metadata adapter. Never select journal content or entire records.
 // Only the active profile's exact bot-home pointer can localize the default Home title.
-export async function readTitles(base: string, workspaceId: string, bindings: Binding[], chats?: Map<string,string>) {
+export async function readTitles(base: string, workspaceId: string, bindings: Binding[], chats?: Map<string,string>, homes?: Set<string>) {
   const titles = new Map<string,string>()
   if (!bindings.length) return titles
   let db: DatabaseSync | undefined
@@ -87,8 +87,11 @@ export async function readTitles(base: string, workspaceId: string, bindings: Bi
       if (matches.length !== 1) continue
       const {name,chat} = matches[0]
       if (typeof chat==='string') chats?.set(binding.key,chat)
-      if (typeof name === 'string' && name.trim()) titles.set(binding.key,
-        name==='Home' && chat===home ? '主聊天' : name.trim().slice(0,512))
+      if (typeof name === 'string' && name.trim()) {
+        const main = name==='Home' && typeof chat==='string' && chat===home
+        if (main) homes?.add(binding.key)
+        titles.set(binding.key, main ? '主聊天' : name.trim().slice(0,512))
+      }
     }
   } catch { /* Internal metadata is optional and its schema is version-dependent. */ }
   finally { db?.close() }

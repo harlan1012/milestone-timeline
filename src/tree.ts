@@ -224,7 +224,7 @@ export async function branches(ctx:TreeContext,source:TreeSource,depth=0):Promis
     const state=link.kind!=='orca' && !settled(link.state) && p?.endState ? p.endState:link.state
     // Antigravity's verified child header supplies a placeholder, not a user's task.
     const explicit=link.grokCall || (link.kind==='antigravity' && p?.parentThread)
-      ? link.task : p?.turn.promptTitle||link.task
+      ? link.task : p?.displayPrompt||link.task
     const task=explicit||'子任务'
     const name=link.name && link.name!==task?link.name:({antigravity:'Antigravity',codex:'Codex',claude:'Claude',grok:'Grok',orca:'Orca'}[edge.provider]||'AI')+' Agent'
     const node:ChildAgent={key:link.kind+':'+link.id,name,task,state,milestones,

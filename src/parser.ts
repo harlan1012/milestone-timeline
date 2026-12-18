@@ -304,6 +304,8 @@ export class Transcript {
   private side?: {session:string; id:string}
   constructor(cumulative?: number, side?: {session:string; id:string}) { this.cumulative = cumulative; this.side=side }
   turn: CurrentTurnFallback = { promptTitle: null }
+  // A title can mark the start of a turn without being user-facing text.
+  get displayPrompt() { return this.worker?.implicitTitle ? null : this.turn.promptTitle }
   private todos: RawTodo[] = []
   private source = ''
   private markdown: Milestone[] = []
@@ -536,7 +538,7 @@ export class Transcript {
       }
       this.turn.action=actionLabel(call.name,args)
       if (call.name==='invoke_subagent' && object(args)) {
-        const name=cleanUserPrompt(args.Role)||cleanUserPrompt(args.TypeName)||'子任务'
+        const name=cleanUserPrompt(args.Role)||cleanUserPrompt(args.TypeName)
         this.receipts.set(receipt,{kind:'spawn',name,at,step:this.active?.key})
       }
       if (call.name==='run_command' && typeof args?.CommandLine==='string') {

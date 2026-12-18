@@ -122,6 +122,8 @@ export function workerPrompt(raw: string) {
   const child = header.match(/^Your Orca session ID is:\s*orca_session_id:([\w-]+)/m)?.[1]
   const parent = header.match(/^Your coordinator's Orca session ID is:\s*orca_session_id:([\w-]+)/m)?.[1]
   const dispatch = header.match(/--dispatch-id\s+(ctx_[\w-]+)/)?.[1]
-  if (task && child && parent && dispatch) return {task,child,parent,dispatch,
-    title:cleanUserPrompt(raw.slice(cut.index+cut[0].length)) || '派发任务'}
+  if (task && child && parent && dispatch) {
+    const title=cleanUserPrompt(raw.slice(cut.index+cut[0].length))
+    return {task,child,parent,dispatch,title:title || '派发任务',implicitTitle:!title}
+  }
 }

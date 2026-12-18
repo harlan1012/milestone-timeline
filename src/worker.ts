@@ -69,16 +69,16 @@ interface Entry {
 
 function fallback(snapshot: SessionSnapshot, agent: Agent, cursor?: Cursor) {
   const turn = cursor?.parser.turn
-  const title = turn?.promptTitle || snapshot.taskTitle ||
+  const title = snapshot.promptTitle || snapshot.taskTitle ||
     (agent.state === 'working' ? '正在执行当前会话任务' : '当前会话任务')
   const status: MilestoneStatus = agent.state === 'working' ? 'active' :
     agent.state === 'done' ? 'done' : 'blocked'
   const start = turn?.startedAt ?? (status !== 'done' && agent.stateStartedAt || undefined)
   snapshot.unplanned = true
-  if (!turn?.promptTitle && !snapshot.taskTitle) snapshot.implicitTask = true
+  if (!snapshot.promptTitle && !snapshot.taskTitle) snapshot.implicitTask = true
   snapshot.milestones = [{
     id: 'current_task', title, status,
-    ...(snapshot.homeChat && !turn?.promptTitle && !agent.task?.title ? {homeChat:true} : {}),
+    ...(snapshot.homeChat && !snapshot.promptTitle && !cleanUserPrompt(agent.task?.title) ? {homeChat:true} : {}),
     ...(start ? { startedAt: start } : {}),
     ...(start && status === 'done' && agent.stateStartedAt >= start ? { endedAt: agent.stateStartedAt } : {}),
     ...(turn?.tokens ? { tokens: turn.tokens } : {}),
@@ -222,7 +222,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
     const snapshot: SessionSnapshot = {
       sessionKey: key, ordinal: entry.ordinal,
       turnNumber:(cursor?.parser.history?.number??0)+1,tokens:cursor?.parser.turn.tokens,
-      promptTitle: cursor?.parser.turn.promptTitle, previousCount: cursor?.parser.history?.number ?? 0,
+      promptTitle: cursor?.parser.displayPrompt, previousCount: cursor?.parser.history?.number ?? 0,
       historyKey: entry.historyKey,
       ...cursor?.parser.modelInfo(agent.agent ?? ''),
       agentName: agent.agent, agentState: agent.state,
@@ -306,7 +306,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
           await readItems(metadataDir,entry.origin.chat,result.parser.links):[]
         if (!valid()) return null
         const turn: HistoryTurn = {
-          number: range.number, title: items.length===1?items[0].title:result.parser.turn.promptTitle || '未命名任务',
+          number: range.number, title: items.length===1?items[0].title:result.parser.displayPrompt || '未命名任务',
           ...(entry.origin?.provider==='codex'?range.model:result.parser.modelInfo(entry.origin?.provider??'')),
           sourceLabel: parsed?.sourceLabel ?? (items.length?'Orca 事项':'未拆分计划'),
           action: parsed && !binding?undefined:result.parser.turn.action,
@@ -317,7 +317,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
           const label={active:'进行中',done:'已完成',pending:'待办',blocked:'等待中',cancelled:'已取消',failed:'失败',skipped:'已跳过'}
           turn.sourceLabel='Orca 事项 · '+items.map(m=>(items.length>1?m.title+' ':'')+label[m.status]).join('、')
         }
-        if (items.length!==1 && !result.parser.turn.promptTitle) turn.untitled=true
+        if (items.length!==1 && !result.parser.displayPrompt) turn.untitled=true
         if (entry.origin && result.parser.links.nodes.size && pages===entry.pages) {
           const source={origin:{...entry.origin,file:cursor.file,agyRoot:cursor.agyRoot,dispatch:result.parser.worker?.dispatch},
             refs:Array.from(result.parser.links.nodes.values()),milestones:turn.milestones}

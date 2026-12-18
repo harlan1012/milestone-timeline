@@ -22,6 +22,7 @@ function consume(parser: Transcript, chunk: Buffer, start: number, end: number, 
 const MAX_LINE = 1024 * 1024
 
 export interface Cursor {
+  agyRoot?: {base:string; dir:string}
   file: string
   identity: string
   offset: number

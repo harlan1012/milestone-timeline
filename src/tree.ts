@@ -12,11 +12,13 @@ export interface Origin {
   id:string
   chat?:string
   dispatch?:string
+  agyRoot?:{base:string;dir:string}
   file?:string
   session?:string
 }
 interface Edge extends Origin {
   link:Link
+  parentThread?:string
   side?:{id:string;session:string}
   verified?:boolean
   parentEnded?:boolean
@@ -107,7 +109,10 @@ export async function resolveEdge(home:string,base:string|undefined,parent:Origi
   }
   if (parent.provider!==ref.kind) return
   const edge:Edge={link:{...ref},provider:ref.kind,id:ref.id}
-  if (ref.kind==='grok' && ref.grokCall) {
+  if (ref.kind==='antigravity' && parent.agyRoot) {
+    edge.parentThread=parent.id
+    edge.agyRoot=parent.agyRoot
+  } else if (ref.kind==='grok' && ref.grokCall) {
     const child=await grokChild(home,parent.id,ref)
     if (!child) return ref.state==='unknown'?undefined:edge
     edge.id=edge.link.id=child
@@ -165,8 +170,9 @@ export async function branches(ctx:TreeContext,source:TreeSource,depth=0):Promis
     const key=identity(edge)
     if (ctx.seen.has(key)) continue
     ctx.seen.add(key)
-    const cursor=edge.file?await ctx.cursor(edge):undefined
+    const cursor=edge.file || edge.agyRoot?await ctx.cursor(edge):undefined
     let p=cursor?.parser
+    if (link.kind==='antigravity' && p?.parentThread!==source.origin.id) p=undefined
     if (p?.thread && p.thread!==edge.id) p=undefined
     if (edge.side && p?.thread!==edge.id) p=undefined
     if (link.grokCall && !p && link.state==='unknown') continue
@@ -201,7 +207,7 @@ export async function branches(ctx:TreeContext,source:TreeSource,depth=0):Promis
     const model=p?.modelInfo(edge.provider)
     const state=link.kind!=='orca' && !settled(link.state) && p?.endState ? p.endState:link.state
     const task=link.grokCall?link.task||'子任务':p?.turn.promptTitle||link.task||'子任务'
-    const name=link.name && link.name!==task?link.name:({codex:'Codex',claude:'Claude',grok:'Grok',orca:'Orca'}[edge.provider]||'AI')+' Agent'
+    const name=link.name && link.name!==task?link.name:({antigravity:'Antigravity',codex:'Codex',claude:'Claude',grok:'Grok',orca:'Orca'}[edge.provider]||'AI')+' Agent'
     const node:ChildAgent={key:link.kind+':'+link.id,name,task,state,milestones,
       startedAt:link.startedAt??p?.turn.startedAt,endedAt:link.endedAt??(settled(state)?p?.endedAt:undefined),
       tokens:p?.turn.tokens??link.tokens,model:model?.model??link.model,effort:model?.effort??link.effort,

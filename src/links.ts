@@ -3,7 +3,7 @@ import type { ChildState } from './protocol'
 
 type Row = Record<string,any>
 export interface Link {
-  kind:'orca'|'codex'|'claude'|'grok'
+  kind:'antigravity'|'orca'|'codex'|'claude'|'grok'
   id:string
   taskId?:string
   task?:string

@@ -270,12 +270,12 @@
         box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.28);
       }
 
-      .dot-blocked {
+      .dot-failed, .dot-blocked {
         background: var(--red);
         color: #ffffff;
       }
 
-      .dot-cancelled, .dot-pending {
+      .dot-skipped, .dot-cancelled, .dot-pending {
         background: var(--bg);
         border: 1.5px solid var(--text-dim);
         color: var(--text-dim);
@@ -699,6 +699,8 @@
       }
 
       function statusPill(status, past) {
+        if (status === 'failed') return '<span class="pill pill-blocked">失败</span>'
+        if (status === 'skipped') return '<span class="pill pill-idle">已跳过</span>'
         if (status === 'cancelled') return '<span class="pill pill-idle">已取消</span>'
         if (past && status === 'active') return '<span class="pill pill-idle">当时进行中</span>'
         if (status === 'done') return '<span class="pill pill-done">完成</span>'

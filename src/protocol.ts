@@ -1,5 +1,5 @@
 // Read-only panel <-> worker contract for Orca Milestone plugin.
-export type MilestoneStatus = 'done' | 'active' | 'blocked' | 'pending' | 'cancelled'
+export type MilestoneStatus = 'done' | 'active' | 'blocked' | 'pending' | 'cancelled' | 'skipped' | 'failed'
 
 export type SubtaskStatus = 'done' | 'active' | 'pending'
 

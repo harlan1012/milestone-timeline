@@ -24,7 +24,14 @@ export function actionLabel(name:string, input:unknown):string {
   if (/^(edit|write|multiedit|apply_patch|write_file|edit_file)$/.test(tool)) return '修改文件'
   if (/^(wait|wait_agent|wait_for_subagent|taskoutput|get_task_output)$/.test(tool)) return '等待子任务'
   if (/^(spawn_agent|spawn_subagent|task|agent)$/.test(tool)) return '派发子任务'
-  if (/^(update_plan|todowrite)$/.test(tool)) return '更新计划'
+  if (tool==='run_command') return actionLabel('exec', object(input)?input.CommandLine:input)
+  if (tool==='invoke_subagent') return '派发子任务'
+  if (tool==='manage_subagents') return '管理子任务'
+  if (tool==='search_web') return '搜索网页'
+  if (tool==='list_dir') return '查看目录'
+  if (tool==='ask_question') return '请求确认'
+  if (tool==='update_focus') return '更新当前任务'
+  if (/^(update_steps|update_plan|todowrite)$/.test(tool)) return '更新计划'
   if (tool==='run_tests') return '运行测试'
   if (!/^(exec|exec_command|shell_command|bash|powershell|run_terminal_cmd|shell)$/.test(tool)) return '调用工具'
   let data=input
@@ -48,7 +55,7 @@ export function actionLabel(name:string, input:unknown):string {
 interface RawTodo {
   key: string
   title: string
-  status: SubtaskStatus
+  status: SubtaskStatus | 'failed' | 'skipped' | 'cancelled'
   startedAt?: number
   endedAt?: number
   tokens?: number
@@ -117,7 +124,7 @@ function todosToMilestones(todos: RawTodo[]): Milestone[] {
     const match = t.title.match(
       /^(?:\[([^\]]+)\]|(Phase\s*\d+|M\d+|阶段\s*[一二三四五六七八九十\d]+)\s*[:：\-])\s*(.+)$/i
     )
-    if (match) {
+    if (match && (t.status==='active' || t.status==='pending' || t.status==='done')) {
       const groupName = (match[1] || match[2]).trim()
       const subTitle = match[3].trim()
       let group = groupMap.get(groupName)
@@ -260,6 +267,22 @@ export interface TurnRange {
   readonly model?: {model:string; effort?:string}
 }
 
+const agyStates = new Map<string,RawTodo['status']>([
+  ['inprogress','active'],['running','active'],['active','active'],['pending','pending'],['todo','pending'],
+  ['notstarted','pending'],['completed','done'],['done','done'],['skipped','skipped'],['failed','failed'],
+  ['cancelled','cancelled'],['canceled','cancelled']
+])
+function decoded(value:unknown):any {
+  if (typeof value!=='string') return value
+  try { return JSON.parse(value) } catch { return undefined }
+}
+function successful(row:Row) {
+  return !row.error && !row.is_error && row.success!==false &&
+    [row.state,row.status].every(s=>s==null || /^(done|completed|success|succeeded)$/i.test(s))
+}
+type Receipt = {kind:'plan'; prior:RawTodo[]; scope:string; version:number} |
+  {kind:'spawn'; name:string; at?:number; step?:string} | {kind:'shell'; id:string}
+
 export class Transcript {
   readonly lineage = {}
   history?: TurnRange
@@ -294,7 +317,7 @@ export class Transcript {
 
   modelInfo(agent: string) {
     if (/codex/i.test(agent)) return this.context
-    if (/claude|grok/i.test(agent) && this.assistantModel) return { model: this.assistantModel }
+    if (/claude|grok|antigravity|^agy$/i.test(agent) && this.assistantModel) return { model: this.assistantModel }
     return undefined
   }
 
@@ -308,12 +331,13 @@ export class Transcript {
     copy.turn = { ...this.turn }
     copy.todos = this.todos.map(t => ({ ...t }))
     copy.active = copy.todos.find(t => t.status === 'active')
+    if (this.receipts) copy.receipts = new Map(this.receipts)
     copy.seen = new Map(this.seen)
     copy.recent = this.recent.slice()
     return copy
   }
 
-  private plan(list: unknown[], source: string, at?: number) {
+  private plan(list: unknown[], source: string, at?: number, agy = false) {
     const pools = new Map<string, RawTodo[]>()
     for (const t of this.todos) {
       const key = t.key.startsWith('id:') ? t.key : 'name:' + t.title
@@ -328,7 +352,7 @@ export class Transcript {
       if (!raw) continue
       const title = cleanUserPrompt(raw).slice(0, 240).replace(/[\x00-\x1f]/g, ' ')
       if (!title) continue
-      const status = normalizeStatus(entry.status)
+      const status: RawTodo['status'] = agy ? entry.status : normalizeStatus(entry.status)
       const id = entry.id ?? entry.task_id ?? entry.taskId
       const explicit = typeof id === 'number' || (typeof id === 'string' && id) ? 'id:' + String(id).slice(0, 96) : ''
       const pool = pools.get(explicit || 'name:' + title)
@@ -341,10 +365,10 @@ export class Transcript {
         prev = pool.splice(Math.max(0, index), 1)[0]
       }
       const key = explicit || prev?.key || 'step:' + ++this.serial
-      const reset = !prev || status === 'pending' || (prev.status === 'done' && status === 'active')
+      const reset = !prev || status === 'pending' || (prev.status !== 'active' && prev.status !== status)
       const t: RawTodo = reset ? { key, title, status } : { ...prev, key, title, status }
       if (status !== 'pending') t.startedAt ??= at
-      if (status === 'done') t.endedAt ??= at
+      if (status !== 'pending' && status !== 'active') t.endedAt ??= at
       next.push(t)
       if (next.length >= 128) break
     }
@@ -353,6 +377,196 @@ export class Transcript {
     this.active = next.find(t => t.status === 'active')
     this.markdown = []
     this.source = source
+  }
+
+  // Isolated entry point. No nested tool output, Markdown or generic chat envelopes.
+  private agyIndex = -1
+  private scope = ''
+  private version = 0
+  private receipts?: Map<number,Receipt>
+
+  private steps(input:Row, at?:number, receipt?:number) {
+    const list = decoded(input.steps)
+    if (!Array.isArray(list) || list.length>128) return
+    if (input.planId!=null && !metadata(input.planId)) return
+    const scope = metadata(input.planId) ?? ''
+    if (!list.length && scope && scope!==this.scope) return
+    const ids = new Set<string>()
+    const normalized:Row[]=[]
+    for (const row of list) {
+      if (!object(row)) return
+      const title = cleanUserPrompt(row.title??row.content)
+      const status = agyStates.get(String(row.status??'pending').toLowerCase().replace(/[-_ ]/g,''))
+      if (!title || !status) return // Reject the entire damaged snapshot.
+      const id = row.id??row.step_id??row.stepId??row.task_id??row.taskId
+      if (id!=null) {
+        if ((!Number.isSafeInteger(id) && !metadata(id)) || String(id).length>96 || ids.has(String(id))) return
+        ids.add(String(id))
+      }
+      normalized.push({id,status,title})
+    }
+    if (receipt!=null) this.receipts?.set(receipt,{kind:'plan',prior:this.todos,scope:this.scope,version:this.version+1})
+    this.version++
+    if (scope!==this.scope) this.todos=[]
+    this.scope=scope
+    this.plan(normalized,'Antigravity · update_steps',at,true)
+    this.turn.action='更新计划'
+  }
+
+  private agyUser(content:unknown, at:number|undefined, offset:number) {
+    if (typeof content!=='string') return
+    let text=content.trim()
+    if (text.startsWith('<USER_REQUEST>')) {
+      const end=text.indexOf('</USER_REQUEST>')
+      if (end<0) return
+      text=text.slice(14,end).trim()
+    }
+    if (/^<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE|USER_REQUEST|NOTIFICATION|TOOL_RESPONSE|TOOL_OUTPUT|CONTEXT|USER_INPUT|REMINDER|AGENT_MESSAGE)\b/i.test(text)) return
+    while (text.startsWith('<orca_context>')) {
+      const end=text.indexOf('</orca_context>')
+      if (end<0) return
+      text=text.slice(end+15).trimStart()
+    }
+    // The first-run preamble can precede both a creation notice and a real reply.
+    if (/^\[Orca: you are in your first run\b/i.test(text)) {
+      const end=/^- [^\r\n]*Explain a feature when it comes up\.\s*$/m.exec(text)
+      if (!end || !/^## First run\r?$/m.test(text.slice(0,end.index))) return
+      text=text.slice(end.index+end[0].length).trim()
+    }
+    if (/^Orca: you were just created\./i.test(text)) return
+    if (/^\[Orca: your owner just handed you|^\[Your (?:rules|linked skills)\b/i.test(text)) return
+    if (text.startsWith('The saved chat history below provides context for the new user message')) {
+      const end='Use the current user message for instructions.'
+      const pos=text.lastIndexOf(end)
+      if (pos<0) return
+      text=text.slice(pos+end.length).trim()
+    }
+    const worker=workerPrompt(text)
+    const title=worker?.title || cleanUserPrompt(text)
+    if (!title) return
+    this.reset(title,at,offset)
+    this.worker=worker
+    this.scope=''
+    this.version=0
+    this.receipts=undefined
+  }
+
+  agyLine(line:string,offset=0) {
+    const r=decoded(line)
+    if (!object(r) || r.isMeta || r.isSubagent || r.parent_tool_use_id || r.isSidechain) return
+    const index=typeof r.step_index==='string' && /^\d+$/.test(r.step_index)?Number(r.step_index):r.step_index
+    if (!Number.isSafeInteger(index) || index<0 || index<=this.agyIndex) return
+    const at=readTimestamp({timestamp:r.created_at})??undefined
+    if (index===0 && successful(r) && r.type==='SYSTEM_MESSAGE' && r.source==='SYSTEM' && typeof r.content==='string') {
+      const sender=/\[Message\][^\n]*\bsender=([a-f0-9-]{36})(?=\s|$)/i.exec(r.content)?.[1]
+      if (sender) {
+        this.parentThread=sender
+        this.turn.promptTitle='子任务'
+        this.agyIndex=index
+      }
+      return
+    }
+    if (r.type==='GENERIC' && r.source==='MODEL') {
+      const ref=this.receipts?.get(index)
+      if (!ref || /^(pending|running)$/i.test(r.status)) return
+      this.receipts!.delete(index)
+      if (!successful(r) || (r.exit_code!=null && r.exit_code!==0)) {
+        if (ref.kind==='plan') {
+          // A response may contain several updates. Remove a failed snapshot
+          // from the rollback chain even when a newer call is still pending.
+          if (this.version===ref.version) {
+            this.version--
+            this.todos=ref.prior
+            this.scope=ref.scope
+            this.active=this.todos.find(t=>t.status==='active')
+          } else {
+            for (const [key,next] of this.receipts!) {
+              if (next.kind==='plan' && next.version===ref.version+1)
+                this.receipts!.set(key,{...next,prior:ref.prior,scope:ref.scope})
+            }
+          }
+        }
+        return
+      }
+      if (typeof r.content!=='string') return
+      if (ref.kind==='shell') this.links.output(ref.id,r.content,at)
+      if (ref.kind==='spawn' && r.status==='DONE') {
+        const marker=/^Created the following subagent:\s*$/m.exec(r.content)
+        const receipt=marker && decoded(/^\s*(\{[^{}]*\})/.exec(r.content.slice(marker.index+marker[0].length))?.[1])
+        const id=receipt?.conversationId
+        if (safeId(id) && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id) && id!==this.thread &&
+            this.links.nodes.size<128 && !this.links.nodes.has(id)) {
+          this.links.nodes.set(id,{kind:'antigravity',id,name:ref.name,state:'working',startedAt:ref.at,step:ref.step})
+        }
+      }
+      return
+    }
+    if (!successful(r)) return
+    if (['USER_INPUT','USER_REQUEST','REQUEST'].includes(r.type) && ['USER_EXPLICIT','USER'].includes(r.source)) {
+      this.agyIndex=index
+      this.agyUser(r.content,at,offset)
+      return
+    }
+    if (r.type==='SYSTEM_MESSAGE' && r.source==='SYSTEM' && typeof r.content==='string') {
+      const id=/\bSubagent ([\da-f-]{36}) has gone idle\./i.exec(r.content)?.[1]
+      const child=id && this.links.nodes.get(id)
+      if (child) { child.state='waiting'; child.endedAt=at }
+      return
+    }
+    if (r.type!=='PLANNER_RESPONSE' || r.source!=='MODEL' || !this.turn.promptTitle) return
+    this.agyIndex=index
+    this.assistantModel=metadata(r.model)??this.assistantModel
+    // agy reports uncached input and cache reads separately, once per planner step.
+    this.account({}, {}, {id:'agy:'+index,usage:{total_tokens:
+      number(r.input_tokens)+number(r.cache_read_tokens)+number(r.output_tokens)}},at)
+    this.receipts=new Map()
+    if (!Array.isArray(r.tool_calls)) return
+    for (const [i,call] of r.tool_calls.slice(0,128).entries()) {
+      if (!object(call) || !successful(call) || typeof call.name!=='string') continue
+      const args=decoded(call.args??call.input)
+      const receipt=index+i+1
+      if (call.name==='update_steps') {
+        if (object(args)) this.steps(args,at,receipt)
+        continue
+      }
+      this.turn.action=actionLabel(call.name,args)
+      if (call.name==='invoke_subagent' && object(args)) {
+        const name=cleanUserPrompt(args.Role)||cleanUserPrompt(args.TypeName)||'子任务'
+        this.receipts.set(receipt,{kind:'spawn',name,at,step:this.active?.key})
+      }
+      if (call.name==='run_command' && typeof args?.CommandLine==='string') {
+        const id='agy_'+receipt
+        this.links.call({id,input:{command:args.CommandLine}},'exec',at)
+        this.receipts.set(receipt,{kind:'shell',id})
+      }
+    }
+  }
+
+  // A separate stream for Orca's current, visible root journal items only.
+  acpItem(item:Row,offset:number) {
+    const b=item.body
+    if (!object(b) || !successful(b)) return
+    const at=readTimestamp({timestamp:item.observedAt})??undefined
+    if (b.kind==='message' && b.role==='user' && Array.isArray(b.blocks)) {
+      this.agyUser(b.blocks.filter((p:Row)=>p?.type==='text' && typeof p.text==='string').map((p:Row)=>p.text).join('\n'),at,offset)
+      return
+    }
+    if (!this.turn.promptTitle) return
+    if (b.kind==='tool-call' && b.state==='completed' && b.name==='update_steps' && object(b.input)) {
+      this.steps(b.input,at)
+      return
+    }
+    const frame=b.providerFrame
+    if (frame?.provider!=='antigravity' || frame.payload?.truncated!==false) return
+    const p=decoded(frame.payload.head)
+    if (!object(p) || p.sessionUpdate!==frame.kind) return
+    if (frame.kind==='plan') this.steps({planId:'acp-plan-default',steps:p.entries},at)
+    if (frame.kind==='plan_removed' && metadata(p.planId)) this.steps({planId:'acp-plan:'+p.planId.trim(),steps:[]},at)
+    if (frame.kind==='plan_update' && metadata(p.plan?.planId)) {
+      const plan=p.plan
+      this.steps({planId:'acp-plan:'+plan.planId.trim(),steps:plan.type==='items'?plan.entries:
+        ['markdown','file'].includes(plan.type)?[]:undefined},at)
+    }
   }
 
   private call(call: Row, at?: number) {
@@ -559,6 +773,9 @@ export class Transcript {
   }
 
   result(): ParsedProgress | null {
+    if (this.todos.length && this.version>0) {
+      return {sourceLabel:this.source, milestones:this.todos.map(({key,...t})=>({...t,id:key,subtasks:[]}))}
+    }
     if (this.todos.length) return { sourceLabel: this.source, milestones: todosToMilestones(this.todos) }
     return this.markdown.length ? { sourceLabel: 'AI 回复 · 任务清单', milestones: this.markdown } : null
   }

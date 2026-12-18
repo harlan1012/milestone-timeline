@@ -1,3 +1,4 @@
+import { bindAgy, isAgy, readAgy, type AgyBinding } from './agy'
 import { branches, identity, type TreeSource, type TreeContext, type Origin } from './tree'
 import { settled } from './links'
 import { cleanUserPrompt } from './prompts'
@@ -29,6 +30,8 @@ interface Context {
   terminals: { id: string }[]
 }
 
+const family=(name:string|null)=>isAgy(name??'')?'antigravity':name?.toLowerCase().match(/claude|codex|grok/)?.[0]||''
+
 export function sessionsFor(ctx: Context, agents: Agent[]) {
   const rows = new Map<string, Agent>()
   if (!ctx.workspaceId) return rows
@@ -39,7 +42,7 @@ export function sessionsFor(ctx: Context, agents: Agent[]) {
     if (terminalId && !terminals.has(terminalId)) continue
     if (!sessionId && (!terminalId || bound.has(terminalId))) continue
     // Agent aliases share a provider directory. Titles, activity and focus are not identities.
-    const provider = providerRoot('', agent.agent ?? '') ?? agent.agent?.toLowerCase()
+    const provider = isAgy(agent.agent??'')?'antigravity':providerRoot('', agent.agent ?? '') ?? agent.agent?.toLowerCase()
     const key = JSON.stringify(sessionId ? [ctx.workspaceId, provider, sessionId] :
       [ctx.workspaceId, 'terminal', terminalId, null])
     const prior = rows.get(key)
@@ -49,6 +52,7 @@ export function sessionsFor(ctx: Context, agents: Agent[]) {
 }
 
 interface Entry {
+  agy?:AgyBinding
   items?: {stamp:string; until:number; rows:Milestone[]}
   ordinal: number
   origin?: Origin
@@ -169,7 +173,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       entry.watcher?.close()
       entry.watcher = undefined
     }
-    if (!next || entry.watcher) return
+    if (!next || entry.watcher || next.file.endsWith('agent-session-domain.db')) return
     try {
       const database=!!next.prompts
       const w = io.watch(database?dirname(next.file):next.file, (_,name) => {
@@ -199,6 +203,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       sourceLabel: parsed?.sourceLabel ?? label,
       milestones: parsed?.milestones ?? []
     }
+    if (parsed && entry.agy && agent.state!=='done') snapshot.action=cursor?.parser.turn.action
     if (!parsed) fallback(snapshot, agent, cursor)
     return snapshot
   }
@@ -206,10 +211,10 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
   function treeContext(source:TreeSource,valid:()=>boolean,keep:Set<string>,hidden:Set<string>,watch:boolean):TreeContext {
     return {home,base:metadataDir,valid,nested:hidden,count:0,seen:new Set([identity(source.origin)]),
       async cursor(edge) {
-        const file=edge.file!
+        const file=edge.agyRoot?join(edge.agyRoot.dir,'brain',edge.id):edge.file!
         const top=Array.from(entries.values()).find(e=>e.cursor?.file===file && e.origin && identity(e.origin)===identity(edge))
         if (top && !edge.side) return top.cursor
-        const key='child:'+JSON.stringify([file,edge.side])
+        const key='child:'+JSON.stringify([file,edge.side,edge.parentThread])
         keep.add(key)
         let child=childEntries.get(key)
         if (!child && watch) {
@@ -222,7 +227,10 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
         if (child && !changed.has(key) && child.due>io.now() && !(child.watcher && (finished || settled(edge.link.state)))) return child.cursor
         if (watch) changed.delete(key)
         let next:Cursor|undefined
-        try {next=await io.readDelta(file,child?.cursor,valid,undefined,undefined,edge.side)} catch { /* summary only */ }
+        try {
+          next=edge.agyRoot ? await readAgy({id:edge.id,roots:[edge.agyRoot],parent:edge.parentThread},child?.cursor,valid)
+            : await io.readDelta(file,child?.cursor,valid,undefined,undefined,edge.side)
+        } catch { /* summary only */ }
         if (!valid()) return
         if (watch && child && child===childEntries.get(key)) {
           // Recheck once after the receipt so a delayed WAL commit can land.
@@ -257,8 +265,12 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
     let size = 0
     try {
       while (range && page.length < limit && valid()) {
-        const result = await io.readDelta(cursor.file, undefined, valid, undefined, {...range, identity: cursor.identity,prompts:cursor.prompts})
-        if (!valid()) return null
+        const slice={...range,identity:cursor.identity,modified:cursor.modified,prompts:cursor.prompts}
+        const binding=entry.agy && workspace ? await bindAgy(home,metadataDir,workspace,entry.agy.id):undefined
+        if (entry.agy && (!binding || binding.chat!==entry.agy.chat)) return null
+        const result = binding ? await readAgy(binding,undefined,valid,slice):
+          await io.readDelta(cursor.file, undefined, valid, undefined,slice)
+        if (!result || !valid()) return null
         const parsed = result.parser.result()
         const items=!parsed && metadataDir && entry.origin?.chat && !result.parser.worker &&
           (!cursor.parser.thread || cursor.parser.thread===entry.origin.id) ?
@@ -268,15 +280,15 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
           number: range.number, title: items.length===1?items[0].title:result.parser.turn.promptTitle || '未命名任务',
           ...(entry.origin?.provider==='codex'?range.model:result.parser.modelInfo(entry.origin?.provider??'')),
           sourceLabel: parsed?.sourceLabel ?? (items.length?'Orca 事项':'未拆分计划'),
-          action: parsed?undefined:result.parser.turn.action,
+          action: parsed && !binding?undefined:result.parser.turn.action,
           milestones: parsed?.milestones ?? [], tokens: result.parser.turn.tokens
         }
         if (items.length) {
-          const label={active:'进行中',done:'已完成',pending:'待办',blocked:'等待中',cancelled:'已取消'}
+          const label={active:'进行中',done:'已完成',pending:'待办',blocked:'等待中',cancelled:'已取消',failed:'失败',skipped:'已跳过'}
           turn.sourceLabel='Orca 事项 · '+items.map(m=>(items.length>1?m.title+' ':'')+label[m.status]).join('、')
         }
         if (entry.origin && result.parser.links.nodes.size && pages===entry.pages) {
-          const source={origin:{...entry.origin,file:cursor.file,dispatch:result.parser.worker?.dispatch},
+          const source={origin:{...entry.origin,file:cursor.file,agyRoot:cursor.agyRoot,dispatch:result.parser.worker?.dispatch},
             refs:Array.from(result.parser.links.nodes.values()),milestones:turn.milestones}
           Object.assign(turn,await branches(treeContext(source,valid,new Set(),new Set(),false),source))
           if (!valid() || pages!==entry.pages) return null
@@ -353,6 +365,25 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       titleStamp = ''
     }
     for (const [key, agent] of rows) {
+      if (isAgy(agent.agent??'')) {
+        const entry=entries.get(key)!
+        const binding=workspace && agent.sessionId ? await bindAgy(home,metadataDir,workspace,agent.sessionId):undefined
+        if (!valid()) return cancel()
+        if (JSON.stringify(entry.agy)!==JSON.stringify(binding)) {
+          changed.add(key)
+          entry.retryAt=0
+          entry.snapshot=undefined
+          entry.pages=undefined
+          listen(key,entry)
+          entry.cursor=undefined
+          entry.historyKey=undefined
+        }
+        entry.agy=binding
+        titles.delete(key)
+        chats.delete(key)
+        if (binding?.chat) chats.set(key,binding.chat)
+        if (binding?.name) titles.set(key,binding.name)
+      }
       const title = cleanUserPrompt(titles.get(key)) || cleanUserPrompt(agent.title) || cleanUserPrompt(agent.task?.title) ||
         (agent.agent || 'AI') + ' · ' + (agent.sessionId?.slice(-6) || '#' + entries.get(key)!.ordinal)
       const taskTitle=cleanUserPrompt(agent.task?.title)
@@ -366,7 +397,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
         changed.add(key)
       }
       entry.origin={id:agent.sessionId||'',chat:chats.get(key),
-        provider:agent.agent?.toLowerCase().match(/claude|codex|grok/)?.[0]||''}
+        provider:family(agent.agent)}
     }
 
     function publish() {
@@ -421,13 +452,17 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
         changed.delete(key)
         let next: Cursor | undefined
         let snapshot: SessionSnapshot | undefined
-        if (root && id && (force || io.now() >= entry.retryAt)) {
+        if ((entry.agy || root) && id && (force || io.now() >= entry.retryAt)) {
           try {
+            if (entry.agy) {
+              next=await readAgy(entry.agy,entry.cursor,valid)
+              if (!next?.parser.turn.promptTitle) next=undefined
+            }
             const daemonFile=entry.origin?.provider==='grok'?await grokFile(home,id):undefined
             if (daemonFile && valid()) {
               try { next=await io.readDelta(daemonFile,entry.cursor,valid) } catch { /* Try the bound JSONL. */ }
             }
-            if (!next && valid()) {
+            if (root && !next && valid()) {
               const file=(!entry.cursor?.prompts && entry.cursor?.file) || await (io.locate ?? locate)(root,id,valid)
               if (file && valid()) next=await io.readDelta(file,entry.cursor,valid)
             }
@@ -460,7 +495,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
         }
         if (!valid()) return
         const now = io.now()
-        if (root && !next) {
+        if ((root || entry.agy) && !next) {
           if (now >= entry.retryAt) {
             entry.failures = Math.min(5, entry.failures + 1)
             entry.retryAt = now + Math.min(30000, 1000 * 2 ** entry.failures)
@@ -494,7 +529,7 @@ export function start(orca: OrcaWorkerApi, home: string, io: typeof runtime & { 
       const p=entry.cursor?.parser
       const snap=entry.snapshot
       if (!p || !snap || !entry.origin) continue
-      const origin={...entry.origin,file:entry.cursor?.file,dispatch:p.worker?.dispatch}
+      const origin={...entry.origin,file:entry.cursor?.file,agyRoot:entry.cursor?.agyRoot,dispatch:p.worker?.dispatch}
       const resolve=async(source:TreeSource) => {
         const result=await branches(treeContext(source,valid,keep,hidden,true),source)
         const live=(branch:Branch):boolean=>!!branch.children?.some(n=>!settled(n.state)||live(n))

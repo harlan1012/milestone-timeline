@@ -1,0 +1,1275 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>里程碑</title>
+    <style>
+      :root {
+        /* Orca 1.4.312 exports card and muted but omits sidebar from frame tokens. */
+        --card: var(--orca-card, var(--orca-background, Canvas));
+        --bg: var(--orca-sidebar, var(--card));
+        --surface: color-mix(in srgb, var(--bg) 55%, var(--orca-muted, var(--border)));
+        --border: var(--orca-border, rgba(255, 255, 255, 0.08));
+        --text: var(--orca-foreground, #eceef2);
+        --text-muted: var(--orca-muted-foreground, #8b909a);
+        --text-dim: #9298a5;
+        --line-done: rgba(255, 255, 255, 0.42);
+        --line-idle: rgba(255, 255, 255, 0.12);
+
+        --green: #10b981;
+        --green-bg: rgba(16, 185, 129, 0.14);
+        --green-bd: rgba(16, 185, 129, 0.28);
+
+        --indigo: #818cf8;
+        --indigo-bg: rgba(129, 140, 248, 0.15);
+        --indigo-bd: rgba(129, 140, 248, 0.32);
+
+        --red: #f87171;
+        --red-bg: rgba(248, 113, 113, 0.15);
+        --red-bd: rgba(248, 113, 113, 0.32);
+
+        --amber: #f59e0b;
+        --amber-bg: rgba(245, 158, 11, 0.14);
+        --amber-bd: rgba(245, 158, 11, 0.28);
+      }
+
+      html.light {
+        --green: #047453;
+        --indigo: #4445be;
+        --amber: #915500;
+        --red: #b52636;
+        --bg: var(--orca-sidebar, color-mix(in srgb, var(--card), var(--orca-muted, var(--card))));
+        --border: var(--orca-border, rgba(15, 23, 42, 0.09));
+        --text: var(--orca-foreground, #111827);
+        --text-muted: var(--orca-muted-foreground, #64748b);
+        --text-dim: #576579;
+        --line-done: rgba(16, 185, 129, 0.55);
+        --line-idle: rgba(15, 23, 42, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html { background: var(--bg) }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-size: 12px;
+        line-height: 1.4;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+
+      .app {
+        padding: 10px 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      /* Compact Header */
+      .header {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .header-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .session-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .sessions, .session { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0,1fr) }
+      .session-summary { display: grid; gap: 6px; grid-template-columns: minmax(0,1fr); min-width: 0 }
+      .single .header { border: none; padding: 0 }
+      .single, .single .session { gap: 6px }
+      .single .session-summary { padding-bottom: 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px }
+      .multiple .session { border: 1px solid var(--border); border-radius: 8px; padding: 9px }
+      .multiple .session-summary { background: var(--surface); margin: -9px -9px 0; padding: 7px 9px; border-radius: 7px 7px 0 0 }
+      .multiple .header { border: none; padding: 0 }
+      #scope, .more {
+        font: inherit; font-size: 11px; color: var(--text); background: var(--bg);
+        border: 1px solid var(--border); border-radius: 4px; padding: 2px 4px; cursor: pointer;
+      }
+      .more { color: var(--indigo); padding: 4px 8px }
+      .present { display: contents }
+      .past:empty { display: none }
+      .past { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0,1fr);
+        font-size: 11px; color: var(--text-muted) }
+      .past > details { border-top: 1px solid var(--border); padding-top: 8px; min-width: 0 }
+      .past > details > summary, .current-turn { display: flex; align-items: center; gap: 6px; min-width: 0 }
+      .past > details > summary { cursor: pointer; list-style: none }
+      .past > details > summary::before { content: '›'; font-size: 15px; line-height: 1; color: var(--text-muted) }
+      .past > details[open] > summary::before { transform: rotate(90deg) }
+      .past-body { display: grid; gap: 8px; padding: 6px 0 0 9px; grid-template-columns: minmax(0,1fr); color: var(--text) }
+      .past .spin { animation: none }
+      .past .session-summary { padding: 0; border: 0; margin: 0; background: none }
+      .turn-title { color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap;
+        min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 1 }
+      .current-turn { padding-top: 2px }
+      .model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        color: var(--text-muted); font-size: 11px; line-height: 1.3 }
+      .app, .header, .header-top, .timeline, .content, .meta-row, .past-body { min-width: 0 }
+      .agent-meta > span { min-width: 0; overflow-wrap: anywhere }
+      .model { cursor: help; max-width: 100%; width: fit-content; border-radius: 3px }
+      .model:hover, .model:focus-visible { color: var(--text) }
+      #model-tip {
+        position: fixed; z-index: 8; width: max-content; padding: 7px 10px;
+        background: color-mix(in srgb,var(--card) 96%,var(--text)); color: var(--text);
+        border: 1px solid color-mix(in srgb,var(--text) 18%,transparent);
+        box-shadow: 0 3px 12px #0003; border-radius: 7px; font-size: 12px;
+        line-height: 1.5; overflow-wrap: anywhere; overflow: auto; overscroll-behavior: contain;
+      }
+      #model-tip small { display: block; color: var(--text-muted); font-size: 11px; margin-bottom: 2px }
+      #model-tip strong { font-weight: 500; color: var(--indigo) }
+      .model strong { color: var(--indigo); font-weight: 500 }
+      .session-index { color: var(--text-dim); font-variant-numeric: tabular-nums }
+      .session-agent { font-size: 11px; color: var(--text-muted); max-width: 30%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; flex-shrink: 0 }
+      .session .title-wrap { flex: auto }
+      .session .session-name { flex: 1; font-size: 12px }
+      .session .meta-row { overflow-wrap: anywhere }
+      .progress-track {
+        width: 100%;
+        height: 3px;
+        border-radius: 999px;
+        background: var(--line-idle);
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--green), var(--indigo));
+        transition: width 0.25s ease;
+      }
+
+      .meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      /* Pill badges */
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 500;
+        line-height: 1.45;
+        border: 1px solid transparent;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .pill-done {
+        color: var(--green);
+        background: var(--green-bg);
+        border-color: var(--green-bd);
+      }
+
+      .pill-active {
+        color: var(--indigo);
+        background: var(--indigo-bg);
+        border-color: var(--indigo-bd);
+      }
+
+      .pill-blocked {
+        color: var(--red);
+        background: var(--red-bg);
+        border-color: var(--red-bd);
+      }
+
+      .pill-pending {
+        color: var(--amber);
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+      }
+
+      .pill-idle {
+        color: var(--text-muted);
+        background: rgba(255, 255, 255, 0.05);
+        border-color: var(--border);
+      }
+
+      /* Vertical Timeline */
+      .timeline {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .node {
+        display: grid;
+        grid-template-columns: 20px 1fr;
+        column-gap: 10px;
+        position: relative;
+      }
+
+      .rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        position: relative;
+      }
+
+      .dot {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        z-index: 1;
+        margin-top: 1px;
+      }
+
+      .dot-done {
+        background: var(--green);
+        color: var(--bg);
+      }
+
+      .dot-active {
+        background: #f4f6fb;
+        color: #111214;
+        box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.28);
+      }
+
+      .dot-blocked {
+        background: var(--red);
+        color: #ffffff;
+      }
+
+      .dot-cancelled, .dot-pending {
+        background: var(--bg);
+        border: 1.5px solid var(--text-dim);
+        color: var(--text-dim);
+      }
+
+      .connector {
+        width: 1px;
+        flex: 1;
+        min-height: 10px;
+        margin-bottom: -1px;
+        background: var(--line-idle);
+      }
+
+      .connector.done {
+        background: var(--line-done);
+      }
+
+      .node:last-child .connector {
+        display: none;
+      }
+
+      .content {
+        padding-bottom: 11px;
+        min-width: 0;
+      }
+
+      .node:last-child .content {
+        padding-bottom: 2px;
+      }
+
+      .node-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 20px;
+      }
+
+      .node-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .node-title.dim {
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .node-count,
+      .duration,
+      .tokens {
+        font-size: 10.5px;
+        color: var(--text-dim);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .node-metrics {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .duration.live {
+        color: var(--indigo);
+      }
+
+      .tokens {
+        color: var(--text-muted);
+      }
+
+      .toggle-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 10.5px;
+        color: var(--text-muted);
+        cursor: pointer;
+        user-select: none;
+        padding: 2px 5px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+      }
+
+      .toggle-chip input {
+        margin: 0;
+        width: 11px;
+        height: 11px;
+        accent-color: var(--indigo);
+        cursor: pointer;
+      }
+
+      .node-note {
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      /* Compact Subtasks Box (inspired by ref #2) */
+      .subtasks {
+        margin-top: 5px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 5px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .subtask {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        font-size: 11.5px;
+        line-height: 1.38;
+      }
+
+      .sub-icon {
+        width: 13px;
+        height: 13px;
+        margin-top: 1px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .sub-text {
+        color: var(--text);
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sub-text.done {
+        color: var(--text-muted);
+      }
+
+      .sub-text.active {
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .sub-text.pending {
+        color: var(--text-dim);
+      }
+
+      .sub-metrics {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        padding-left: 8px;
+      }
+
+      .sub-duration,
+      .sub-tokens {
+        font-size: 10px;
+        color: var(--text-dim);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sub-duration.live {
+        color: var(--indigo);
+      }
+
+      /* Spinner animation for active node */
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .spin {
+        animation: spin 1.2s linear infinite;
+      }
+
+      /* Empty state */
+      [hidden] { display: none !important }
+      .empty {
+        padding: 24px 10px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-muted);
+      }
+
+      .empty-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .empty-desc {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        max-width: 220px;
+      }
+      .header-top, .meta-row, .actions { flex-wrap: wrap; row-gap: 4px }
+      .actions { margin-left: auto; max-width: 100%; justify-content: end }
+      .title-wrap { flex: 1 1 135px }
+      .meta-row { gap: 2px 8px }
+      .node-head, .subtask { font-variant-numeric: tabular-nums }
+      .node-title { min-width: 0 }
+      .node-metrics, .sub-metrics { white-space: nowrap }
+      .node-count { margin-left: -2px }
+      .node { grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px }
+      :focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px }
+      .tokens, .sub-tokens { cursor: help }
+      @media (max-width: 315px) {
+        .app { padding: 9px 8px }
+        .multiple .session { padding: 7px }
+        .multiple .session-summary { margin: -7px -7px 0; padding: 6px 7px }
+        .node-head { gap: 4px }
+        .node-metrics, .sub-metrics { gap: 4px }
+        .subtasks { padding: 5px 6px }
+        .sub-metrics { padding: 0 }
+        .node-head:has(.node-metrics) { flex-wrap: wrap }
+        .node-head:has(.node-metrics) .node-title { min-width: min(60px, 35%); max-width: calc(100% - 108px) }
+      }
+      html, body { scrollbar-width: auto; scrollbar-color: auto; overflow-x: clip }
+      html { overflow-y: auto }
+      body { overflow-y: visible }
+      ::-webkit-scrollbar { width: 8px; height: 8px }
+      ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent }
+      ::-webkit-scrollbar-button { display: none; width: 0; height: 0 }
+      ::-webkit-scrollbar-thumb {
+        border: 1px solid transparent; border-radius: 8px;
+        background: color-mix(in srgb,var(--text) 21%,transparent) padding-box;
+      }
+      ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb,var(--text) 36%,transparent) }
+      ::-webkit-scrollbar-thumb:active { background-color: color-mix(in srgb,var(--text) 48%,transparent) }
+      .picker { position: relative }
+      #scope { display: inline-flex; align-items: center; gap: 5px; background: transparent;
+        border-radius: 5px; font-size: 10.5px; padding: 2px 6px; color: var(--text) }
+      #scope::after { content: ''; width: 5px; height: 5px; transform: translateY(-1px) rotate(45deg);
+        border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; opacity: .8 }
+      #scope[aria-expanded=true]::after { transform: translateY(1px) rotate(225deg) }
+      #scope:hover, #scope[aria-expanded=true], .toggle-chip:hover { background: var(--surface) }
+      #scope:focus-visible, #scope[aria-expanded=true] { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 2px var(--indigo-bg) }
+      #choices { position: absolute; left: 0; top: calc(100% + 5px); z-index: 10;
+        padding: 3px; width: 106px; background: var(--card); border: 1px solid var(--border);
+        border-radius: 8px; box-shadow: 0 4px 15px #0002, 0 1px 4px #0001; outline: none }
+      #choices [role=option] { border-radius: 5px; padding: 5px 7px; font-size: 11px;
+        cursor: pointer; display: flex; align-items: center; justify-content: space-between }
+      #choices [aria-selected=true] { color: var(--indigo); background: var(--indigo-bg) }
+      #choices [aria-selected=true]::after { content: '✓' }
+      #choices [role=option]:hover { background: var(--surface) }
+      #choices .pointed { box-shadow: inset 0 0 0 1px var(--indigo-bd) }
+      .branches { margin: 5px 0 3px 8px; border-left: 1px solid var(--line-idle); padding-left: 13px; min-width: 0 }
+      .branch, .steps { min-width: 0; position: relative }
+      .branch { padding: 5px 0 6px }
+      .branch::before { content: ''; position: absolute; left: -14px; top: 16px; width: 10px; border-top: 1px solid var(--line-idle) }
+      .branch > summary, .steps > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 5px; min-width: 0 }
+      .branch > summary::before, .steps > summary::before { content: '›'; font: 16px/1 sans-serif; color: var(--text-muted) }
+      .branch[open] > summary::before, .steps[open] > summary::before { transform: rotate(90deg) }
+      .branch > summary { min-height: 22px }
+      .agent-task { font-size: 12px; color: var(--text); overflow-wrap: anywhere; margin: 3px 0 }
+      .agent-body { padding-left: 11px; min-width: 0 }
+      .agent-body .model { margin: 3px 0 }
+      .agent-body .timeline { padding-top: 5px }
+      .agent-body .content { padding-bottom: 5px }
+      .agent-body .node { grid-template-columns: 15px minmax(0,1fr); column-gap: 6px }
+      .agent-body .dot { width: 14px; height: 14px }
+      .agent-body .node-head { flex-wrap: wrap }
+      .agent-body .node-head .node-title { min-width: 50px; max-width: 100% }
+      .agent-meta, .agent-count { display: flex; flex-wrap: wrap; gap: 4px 9px; font-size: 11px; color: var(--text-muted); align-items: center }
+      .agent-count { margin: 4px 0; font-variant-numeric: tabular-nums }
+      .agent-count strong { font-weight: 500; color: var(--indigo) }
+      .steps > summary { font-size: 11px; color: var(--text-muted); margin-top: 3px }
+      .branch .branch .branches { margin-left: 0; padding-left: 5px }
+      .branch .branch .agent-body { padding-left: 0 }
+      @media (max-width:315px) {
+        .branches { margin-left: 4px; padding-left: 8px }
+        .branch::before { left: -9px; width: 6px }
+        .agent-body { padding-left: 5px }
+        .agent-body .subtask { flex-wrap: wrap }
+        .agent-body .node-head .node-metrics { flex-basis: 100%; justify-content: end }
+        .agent-body .sub-text { max-width: calc(100% - 21px) }
+        .branch .branch .branches { margin: 0; padding: 0; border: none }
+        .branch .branch .branch::before { display: none }
+      }
+      @media (prefers-reduced-motion: reduce) { .spin { animation: none } }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="app">
+      <div class="header">
+        <div class="header-top">
+          <div class="title-wrap" id="heading"></div>
+          <div class="actions">
+            <div class="picker">
+              <button type="button" id="scope" aria-haspopup="listbox" aria-controls="choices" aria-expanded="false" aria-label="显示范围，当前任务">当前任务</button>
+              <div id="choices" role="listbox" tabindex="-1" aria-label="显示范围" hidden>
+                <div id="current" role="option" aria-selected="true">当前任务</div>
+                <div id="all" role="option" aria-selected="false">全部轮次</div>
+              </div>
+            </div>
+            <label class="toggle-chip" title="显示阶段与子任务持续时间"><input type="checkbox" id="chk-duration">时间</label>
+            <label class="toggle-chip" title="显示任务 Token 消耗"><input type="checkbox" id="chk-tokens">消耗</label>
+          </div>
+        </div>
+      </div>
+      <div id="sessions" class="sessions"></div>
+      <div id="empty" class="empty">
+        <div class="empty-title">正在读取当前 AI 会话…</div>
+        <div class="empty-desc"></div>
+      </div>
+    </div>
+    <div id="model-tip" role="tooltip" hidden></div>
+    <script>
+      let realSnapshot = null
+      let loadSeq = 0
+      let retryTimer
+      let retryDelay = 2000
+      const blocks = new Map()
+      let allTurns = false
+      let assembly
+      function preference(name, value) {
+        try {
+          const key = 'orca-milestone:' + name
+          if (value === undefined) return localStorage.getItem(key) !== '0'
+          localStorage.setItem(key, value ? '1' : '0')
+        } catch { return true }
+      }
+      let showDuration = preference('showDuration')
+      let showTokens = preference('showTokens')
+
+      function formatTokens(n) {
+        if (typeof n !== 'number' || n <= 0) return ''
+        if (n < 1000) return String(n)
+        if (n < 1000000) return (n / 1000).toFixed(n < 10000 ? 1 : 0) + 'k'
+        return (n / 1000000).toFixed(1) + 'M'
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+      }
+
+      function computeProgress(milestones) {
+        const totalM = milestones.length
+        const doneM = milestones.filter((m) => m.status === 'done').length
+        let totalS = 0
+        let doneS = 0
+        for (const m of milestones) {
+          totalS += (m.subtasks || []).length
+          doneS += (m.subtasks || []).filter((s) => s.status === 'done').length
+        }
+        if (totalM === 0) return { percent: 0, doneM: 0, totalM: 0, doneS: 0, totalS: 0 }
+        const weight = milestones.reduce((acc, m) => {
+          if (m.status === 'done') return acc + 1
+          const subs = m.subtasks || []
+          if (subs.length > 0) {
+            return acc + subs.filter((s) => s.status === 'done').length / subs.length
+          }
+          return acc
+        }, 0)
+        return {
+          percent: Math.round((weight / totalM) * 100),
+          doneM,
+          totalM,
+          doneS,
+          totalS
+        }
+      }
+
+      function formatDuration(ms) {
+        const sec = Math.max(0, Math.floor(ms / 1000))
+        if (sec < 60) return sec + '秒'
+        const min = Math.floor(sec / 60)
+        const rem = sec % 60
+        if (min < 60) return rem ? min + '分' + rem + '秒' : min + '分'
+        const hr = Math.floor(min / 60)
+        const m = min % 60
+        return m ? hr + '小时' + m + '分' : hr + '小时'
+      }
+
+      function durationLabel(item) {
+        if (item.startedAt == null) return ''
+        const live = item.endedAt == null && (item.status === 'active' || item.status === 'blocked')
+        const end = item.endedAt != null ? item.endedAt : live ? Date.now() : null
+        if (end == null) return ''
+        return formatDuration(end - item.startedAt)
+      }
+
+      function nodeIconSvg(status) {
+        if (status === 'done') {
+          return '<svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        }
+        if (status === 'active') {
+          return '<svg class="spin" width="11" height="11" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.2" stroke="currentColor" stroke-opacity="0.22" stroke-width="2"/><path d="M8 2.8A5.2 5.2 0 0 1 13.2 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+        }
+        if (status === 'blocked') {
+          return '<svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'
+        }
+        return '<svg width="6" height="6" viewBox="0 0 8 8" fill="none"><circle cx="4" cy="4" r="2.2" fill="currentColor" fill-opacity="0.5"/></svg>'
+      }
+
+      function subIconSvg(status) {
+        if (status === 'done') {
+          return '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        }
+        if (status === 'active') {
+          return '<svg class="spin" width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5" stroke="var(--indigo)" stroke-opacity="0.25" stroke-width="2"/><path d="M8 3A5 5 0 0 1 13 8" stroke="var(--indigo)" stroke-width="2" stroke-linecap="round"/></svg>'
+        }
+        return '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3.2" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/></svg>'
+      }
+
+      function statusPill(status, past) {
+        if (status === 'cancelled') return '<span class="pill pill-idle">已取消</span>'
+        if (past && status === 'active') return '<span class="pill pill-idle">当时进行中</span>'
+        if (status === 'done') return '<span class="pill pill-done">完成</span>'
+        if (status === 'active') return '<span class="pill pill-active">进行中</span>'
+        if (status === 'blocked') return '<span class="pill pill-blocked">阻塞</span>'
+        return '<span class="pill pill-pending">待办</span>'
+      }
+
+      function agentPill(state) {
+        if (state === 'working') return '<span class="pill pill-active">运行中</span>'
+        if (state === 'waiting' || state === 'blocked') return '<span class="pill pill-blocked">待确认</span>'
+        if (state === 'done') return '<span class="pill pill-done">已完成</span>'
+        return '<span class="pill pill-idle">空闲</span>'
+      }
+
+      // Keep mounted controls, animations and scroll position when only metrics change.
+      function patch(parent, template) {
+        const wanted = Array.from(template.childNodes)
+        for (let i = 0; i < wanted.length; i++) {
+          const from = parent.childNodes[i]
+          const to = wanted[i]
+          if (!from) parent.append(to)
+          else if (from.nodeName !== to.nodeName) from.replaceWith(to)
+          else if (from.nodeType === Node.TEXT_NODE) {
+            if (from.data !== to.data) from.data = to.data
+          } else if (from.nodeType === Node.ELEMENT_NODE && !from.isEqualNode(to)) {
+            for (const name of from.getAttributeNames()) if (!to.hasAttribute(name)) from.removeAttribute(name)
+            for (const {name, value} of to.attributes) if (from.getAttribute(name) !== value) from.setAttribute(name, value)
+            if (from instanceof HTMLInputElement) from.checked = to.checked
+            patch(from, to)
+          }
+        }
+        while (parent.childNodes.length > wanted.length) parent.lastChild.remove()
+      }
+
+      function update(node, html) {
+        const template = document.createElement('template')
+        template.innerHTML = html
+        const closed = new Set(Array.from(node.querySelectorAll('details[data-tree]:not([open])'),el=>el.dataset.tree))
+        for (const el of template.content.querySelectorAll('details[data-tree]')) if (closed.has(el.dataset.tree)) el.open=false
+        patch(node, template.content)
+      }
+
+      function modelLine(row,label) {
+        const values = [row.model,row.effort].filter(Boolean)
+        if (!values.length) return ''
+        const text = escapeHtml(label+' · '+values.join(' · '))
+        return `<div class="model" tabindex="0" data-label="${label}" aria-label="${text}">${escapeHtml(row.model)}${row.effort ? (row.model?' · ':'')+'<strong>'+escapeHtml(row.effort)+'</strong>' : ''}</div>`
+      }
+
+      function bindModelTips() {
+        const tip = document.getElementById('model-tip')
+        const root = document.getElementById('root')
+        let anchor, key, timer
+        const observer = new MutationObserver(position)
+        function hide() {
+          clearTimeout(timer)
+          observer.disconnect()
+          anchor?.removeAttribute('aria-describedby')
+          anchor = null
+          tip.hidden = true
+          tip.replaceChildren()
+          delete tip.dataset.value
+        }
+        function position() {
+          if (!anchor) return
+          const box = anchor.getBoundingClientRect()
+          const viewport = window.visualViewport
+          const left = (viewport?.offsetLeft || 0)+8
+          const top = (viewport?.offsetTop || 0)+8
+          const right = left+Math.min(document.documentElement.clientWidth,viewport?.width || innerWidth)-16
+          const bottom = top+Math.min(document.documentElement.clientHeight,viewport?.height || innerHeight)-16
+          const above = Math.floor(box.top-top-5)
+          const below = Math.floor(bottom-box.bottom-5)
+          if (!anchor.isConnected || !anchor.matches('.model') || !box.width || !box.height ||
+              box.bottom<=top || box.top>=bottom || right-left<60 || Math.max(above,below)<42 ||
+              key!==anchor.closest('[data-tree]')?.dataset.tree || !document.getElementById('choices').hidden) return hide()
+          if (anchor.getAttribute('aria-describedby')!==tip.id) anchor.setAttribute('aria-describedby',tip.id)
+          if (tip.dataset.value!==anchor.ariaLabel) {
+            const label = document.createElement('small')
+            label.textContent = anchor.dataset.label
+            tip.replaceChildren(label,...Array.from(anchor.childNodes,n=>n.cloneNode(true)))
+            tip.dataset.value = anchor.ariaLabel
+            tip.scrollTop = 0
+          }
+          tip.hidden = false
+          tip.style.maxWidth = Math.min(320,Math.floor(right-left))+'px'
+          tip.style.maxHeight = Math.max(above,below)+'px'
+          const size = tip.getBoundingClientRect()
+          tip.style.left = Math.max(left,Math.min(box.left,right-size.width))+'px'
+          tip.style.top = (size.height<=below ? box.bottom+5 : box.top-5-size.height)+'px'
+        }
+        function show(el) {
+          clearTimeout(timer)
+          if (anchor===el) return
+          hide()
+          anchor = el
+          key = el.closest('[data-tree]')?.dataset.tree
+          position()
+          if (anchor) observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,
+            attributeFilter:['open','class','aria-label','data-tree','aria-expanded']})
+        }
+        root.addEventListener('pointerover',e=>{
+          const el = e.target.closest('.model')
+          if (el) show(el)
+        })
+        root.addEventListener('pointerout',e=>{
+          if (anchor?.contains(e.target) && !anchor.contains(e.relatedTarget)) timer=setTimeout(hide,120)
+        })
+        tip.addEventListener('pointerenter',()=>clearTimeout(timer))
+        tip.addEventListener('pointerleave',hide)
+        document.addEventListener('focusin',e=>{
+          if (e.target.matches('.model')) show(e.target)
+          else hide()
+        })
+        root.addEventListener('focusout',e=>{ if (e.target===anchor) hide() })
+        document.addEventListener('keydown',e=>{
+          if (!anchor) return
+          if (e.key==='Escape') hide()
+          else if (e.target===anchor && tip.scrollHeight>tip.clientHeight && ['ArrowDown','ArrowUp'].includes(e.key)) {
+            e.preventDefault()
+            tip.scrollBy(0,e.key==='ArrowDown'?36:-36)
+          }
+        })
+        document.addEventListener('pointerdown',e=>{
+          if (!tip.contains(e.target) && !anchor?.contains(e.target)) hide()
+        })
+        document.addEventListener('scroll',e=>{ if (e.target!==tip) hide() },true)
+        document.addEventListener('visibilitychange',hide)
+        window.addEventListener('blur',hide)
+        window.addEventListener('resize',hide)
+        window.visualViewport?.addEventListener('resize',hide)
+        window.visualViewport?.addEventListener('scroll',hide)
+      }
+
+      function counts(snap) {
+        const list = snap.children || []
+        if (!list.length) return ''
+        const done = list.filter(c=>c.state==='done').length
+        const sub = showTokens && snap.childTokens ? '<span title="仅统计可独立核实的叶节点，不与父级相加">子用量约 '+formatTokens(snap.childTokens)+' tokens</span>' : ''
+        const descendants = items=>items.flatMap(c=>[c,...descendants(c.children||[])])
+        const all=descendants(list)
+        const total=all.length>list.length?' <span>含下级 '+all.filter(c=>c.state==='done').length+'/'+all.length+'</span>':''
+        return '<div class="agent-count"><strong>子 Agent · '+done+'/'+list.length+' 已完成</strong>'+total+sub+'</div>'
+      }
+
+      function tree(snap, past, prefix, phase) {
+        const list = (snap.children || []).filter(c=>c.milestoneId===phase)
+        if (!list.length) return ''
+        return '<div class="branches">'+list.map(c=>{
+          const key = prefix+'/'+c.key
+          const state = ({done:'已完成',working:'运行中',waiting:'等待中',failed:'失败',cancelled:'已取消',pending:'待执行'})[c.state] || '状态未知'
+          const icon = ({working:'active',done:'done',failed:'blocked',waiting:'blocked'})[c.state] || 'pending'
+          const live = !past && c.startedAt && !c.endedAt && ['working','waiting'].includes(c.state)
+          const time = showDuration && c.durationMs!=null ? formatDuration(c.durationMs) : showDuration && (live || c.endedAt) ? durationLabel({...c,status:icon}) : ''
+          const tokens = showTokens && formatTokens(c.tokens)
+          const plan = c.milestones?.length ? sessionHtml(c,false,past,key) : tree(c,past,key)
+          return `<details class="branch" data-tree="${escapeHtml(key)}" open>
+            <summary><span class="sub-icon">${subIconSvg(icon)}</span>
+              <span class="turn-title" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</span>
+              <span class="pill pill-${icon}">${past && c.state==='working'?'当时运行中':state}</span></summary>
+            <div class="agent-body">
+              <div class="agent-task">${escapeHtml(c.task)}</div>
+              ${modelLine(c,past?'历史子 Agent':'子 Agent')}
+              <div class="agent-meta">
+              ${time?`<span class="duration"${live?' data-live-start="'+Number(c.startedAt)+'"':''}>${time}</span>`:''}
+              ${tokens?`<span class="tokens" title="估算消耗 ${Number(c.tokens)} tokens">${tokens} tokens</span>`:''}
+              ${c.action?'<span>最近操作 · '+escapeHtml(c.action)+'</span>':''}
+              </div>${counts(c)}${plan}
+            </div></details>`
+        }).join('')+'</div>'
+      }
+
+      function sessionHtml(snap, multi, past = false, childKey = '') {
+        const prefix=childKey || String(snap.number || snap.turnNumber || 0)
+        const hasChildren=snap.children?.length>0
+        const milestones = snap.milestones || []
+        const prog = computeProgress(milestones)
+        const planned = milestones.length > 0 && !snap.unplanned && milestones[0].id !== 'current_task'
+
+        const title = escapeHtml(snap.sessionTitle || snap.taskTitle || '会话 #' + snap.ordinal)
+        const provider = escapeHtml(snap.agentName || 'AI')
+        const timelineHtml = `<div class="timeline">${milestones
+                .map((m,i) => {
+                  const subs = m.subtasks || []
+                  const doneSubs = subs.filter((s) => s.status === 'done').length
+                  const phaseTime = showDuration && (!past || m.endedAt != null) ? durationLabel(m) : ''
+                  const phaseTokens = showTokens ? formatTokens(m.tokens) : ''
+                  const phaseLive =
+                    !past && showDuration &&
+                    m.startedAt != null &&
+                    m.endedAt == null &&
+                    (m.status === 'active' || m.status === 'blocked')
+                  const subHtml =
+                    subs.length > 0
+                      ? `<div class="subtasks">${subs
+                          .map((s) => {
+                            const subTime = showDuration && (!past || s.endedAt != null) ? durationLabel(s) : ''
+                            const subTok = showTokens ? formatTokens(s.tokens) : ''
+                            const subLive =
+                              !past && showDuration &&
+                              s.startedAt != null &&
+                              s.endedAt == null &&
+                              (s.status === 'active' || s.status === 'blocked')
+                            return `
+                              <div class="subtask">
+                                <span class="sub-icon">${subIconSvg(s.status)}</span>
+                                <span class="sub-text ${s.status}" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span>
+                                ${subTime || subTok ? `<span class="sub-metrics">${subTime ? `<span class="sub-duration ${subLive ? 'live' : ''}"${subLive ? ` data-live-start="${s.startedAt}"` : ''}>${subTime}</span>` : ''}${subTok ? `<span class="sub-tokens" title="估算消耗 ${s.tokens} tokens">${subTok}</span>` : ''}</span>` : ''}
+                              </div>
+                            `
+                          })
+                          .join('')}</div>`
+                      : ''
+                  return `
+                    <div class="node">
+                      <div class="rail">
+                        <div class="dot dot-${m.status}">${nodeIconSvg(m.status)}</div>
+                        <div class="connector ${m.status === 'done' ? 'done' : ''}"></div>
+                      </div>
+                      <div class="content">
+                        <div class="node-head">
+                          <span title="${escapeHtml(m.title)}" class="node-title ${m.status === 'pending' ? 'dim' : ''}">${escapeHtml(m.title)}</span>
+                          ${statusPill(m.status, past)}
+                          ${planned && subs.length > 0 ? `<span class="node-count">${doneSubs}/${subs.length}</span>` : ''}
+                          ${phaseTime || phaseTokens ? `<span class="node-metrics">${phaseTime ? `<span class="duration ${phaseLive ? 'live' : ''}"${phaseLive ? ` data-live-start="${m.startedAt}"` : ''}>${phaseTime}</span>` : ''}${phaseTokens ? `<span class="tokens" title="估算消耗 ${m.tokens} tokens">${phaseTokens}</span>` : ''}</span>` : ''}
+                        </div>
+                        ${m.note ? `<div class="node-note">${escapeHtml(m.note)}</div>` : ''}
+                        ${subHtml && planned ? `<details class="steps" data-tree="${escapeHtml(prefix+'#'+(m.id??i))}" open><summary>子任务 ${doneSubs}/${subs.length}</summary>${subHtml}</details>` : subHtml}
+                        ${planned && m.id ? tree(snap,past,prefix,m.id) : ''}
+                      </div>
+                    </div>
+                  `
+                })
+                .join('')}</div>`
+        if (childKey) return timelineHtml+tree(snap,past,prefix)
+        return `<div class="session-summary">
+            ${multi ? `<div class="title-wrap">
+              <span class="session-index">#${snap.ordinal}</span>
+              <span class="session-name" title="${title}">${title}</span>
+              <span class="session-agent" title="${provider}">${provider}</span>
+              ${agentPill(snap.agentState)}
+            </div>` : ''}
+            ${modelLine(snap,past?'历史轮次':'最近一轮')}
+            ${!past && (allTurns || (planned && hasChildren)) && (snap.previousCount || snap.promptTitle || hasChildren) ? `<div class="current-turn">
+              <span class="pill pill-active">当前轮</span>
+              ${planned ? `<span class="turn-title" title="${escapeHtml(snap.promptTitle)}">${escapeHtml(snap.promptTitle || snap.taskTitle || '当前任务')}</span>` : ''}
+            </div>` : ''}
+            ${planned ? `<div class="progress-track">
+              <div class="progress-fill" style="width:${prog.percent}%"></div>
+            </div>` : ''}
+            <div class="meta-row">
+              ${planned ? `<span>${hasChildren?'主计划 ':''}${prog.percent}% · 里程碑 ${prog.doneM}/${prog.totalM}${prog.totalS > 0 ? ` · 子任务 ${prog.doneS}/${prog.totalS}` : ''}</span>` : ''}
+              ${hasChildren && planned && showTokens && snap.tokens?'<span>本轮约 '+formatTokens(snap.tokens)+' tokens</span>':''}
+              <span>${escapeHtml(snap.sourceLabel || '')}</span>
+              ${snap.action?'<span>最近操作 · '+escapeHtml(snap.action)+'</span>':''}
+            </div>
+          </div>
+          ${timelineHtml}
+          ${counts(snap)}${tree(snap,past,prefix)}
+        `
+      }
+
+      function dropHistory(node) {
+        clearTimeout(node.historyState?.timer)
+        node.historyState = null
+        node.lastElementChild?.replaceChildren()
+      }
+
+      function renderHistory(node, snap) {
+        const container = node.lastElementChild
+        const count = snap.previousCount || 0
+        let state = node.historyState
+        if (!allTurns || !count || !snap.historyKey) {
+          if (state) {
+            if (!allTurns && (state.loading || [...state.items.values()].some(e=>e.turn.children)))
+              window.orca.plugin.request('milestone.history',{sessionKey:snap.sessionKey,historyKey:state.key,from:0}).catch(()=>{})
+            dropHistory(node)
+          }
+          return
+        }
+        if (state?.key !== snap.historyKey || count < state.count) {
+          dropHistory(node)
+          state = node.historyState = {key:snap.historyKey, count, items:new Map(), limit:6, retry:2000}
+        }
+        if (state.count !== count) {
+          state.limit += count - state.count
+          state.count = count
+        }
+        const valid = () => !document.hidden && node.isConnected && node.historyState === state
+        const end = Math.max(1,count-state.limit+1)
+        let missing = 0
+        let index = 0
+        for (let n=count; n>=end; n--) {
+          const entry = state.items.get(n)
+          if (!entry) { missing ||= n; continue }
+          const {element} = entry
+          const change=snap.historyUpdates?.[n]
+          const turn=change?{...entry.turn,children:change.children,childTokens:change.childTokens}:entry.turn
+          const view = String(showTokens) + showDuration + JSON.stringify(change)
+          if (entry.view !== view) {
+            const title = escapeHtml(turn.title)
+            const tokens = showTokens ? formatTokens(turn.tokens) : ''
+            const content = turn.milestones.length || turn.children?.length || turn.model || turn.action || turn.sourceLabel?.startsWith('Orca 事项') ? sessionHtml(turn, false, true)
+              : '<div class="meta-row">未拆分计划</div>'
+            update(element, `<summary><span class="turn-title" title="${title}">${title}</span>${tokens ? `<span class="tokens" title="本轮估算消耗 ${turn.tokens} tokens">${tokens}</span>` : ''}</summary><div class="past-body">${content}</div>`)
+            entry.view = view
+          }
+          if (container.children[index] !== element) container.insertBefore(element, container.children[index] || null)
+          index++
+        }
+        const tail = state.tail ||= document.createElement('div')
+        if (!tail.isConnected) container.append(tail)
+        if (!missing) {
+          if (end > 1) {
+            if (tail.firstChild?.className === 'more' && state.remaining === end-1) return
+            state.remaining = end-1
+            tail.innerHTML = '<button class="more">显示更早轮次（剩余 ' + (end-1) + '）</button>'
+            tail.firstChild.onclick = () => { state.limit += 6; renderHistory(node, node.snap) }
+          } else tail.remove()
+          return
+        }
+        if (state.loading || state.timer || !valid()) return
+        state.loading = true
+        tail.textContent = '正在读取历史轮次…'
+        let limit = 1
+        while (state.retry===2000 && limit < 6 && missing-limit >= end && !state.items.has(missing-limit)) limit++
+        window.orca.plugin.request('milestone.history', {
+          sessionKey:snap.sessionKey, historyKey:state.key, from:missing, limit
+        }).then(page => {
+          if (!valid()) return
+          if (!page?.length) throw Error('History unavailable')
+          for (const turn of page) {
+            if (state.items.has(turn.number)) continue
+            const element = document.createElement('details')
+            element.open = true
+            state.items.set(turn.number,{turn,element})
+          }
+          state.loading = false
+          state.retry = 2000
+          renderHistory(node, node.snap)
+        }).catch(() => {
+          if (!valid()) return
+          state.loading = false
+          tail.textContent = '历史暂不可用 · 等待重试'
+          if (state.retry>=8000) void loadSnapshot()
+          state.timer = setTimeout(() => {
+            state.timer = null
+            if (valid()) renderHistory(node, node.snap)
+          }, state.retry)
+          state.retry = Math.min(30000,state.retry*2)
+        })
+      }
+
+      function render() {
+        const root = document.getElementById('root')
+        const list = document.getElementById('sessions')
+        const empty = document.getElementById('empty')
+        const rows = realSnapshot?.sessions || []
+        const multi = rows.length > 1
+        const single = rows.length === 1 ? rows[0] : null
+        const workspace = realSnapshot?.workspaceName || '里程碑'
+        const title = escapeHtml(single?.sessionTitle && single.sessionTitle !== workspace
+          ? workspace + ' · ' + single.sessionTitle : workspace)
+        root.classList.toggle('multiple', multi)
+        root.classList.toggle('single', !!single)
+        update(document.getElementById('heading'),
+          `<span class="session-name" title="${title}">${title}</span>` +
+          (multi ? `<span class="pill pill-idle">${rows.length} 个会话</span>` : single ? agentPill(single.agentState) : ''))
+        empty.hidden = !!rows.length
+        if (!rows.length && realSnapshot) {
+          empty.querySelector('.empty-title').textContent = realSnapshot.message || '当前工作区暂无 AI 会话'
+          empty.querySelector('.empty-desc').textContent = realSnapshot.message
+            ? (realSnapshot.message.includes('重试') ? '恢复连接后将自动更新。' : '') : '在这个工作区启动 AI 会话后，计划和任务进度会自动显示在这里。'
+        }
+        const keys = new Set(rows.map(s => s.sessionKey))
+        for (const [key, node] of blocks) {
+          if (!keys.has(key)) { dropHistory(node); node.remove(); blocks.delete(key) }
+        }
+        rows.forEach((snap, i) => {
+          let node = blocks.get(snap.sessionKey)
+          if (!node) {
+            node = document.createElement('section')
+            node.className = 'session'
+            node.innerHTML = '<div class="present"></div><div class="past"></div>'
+            blocks.set(snap.sessionKey, node)
+          }
+          if (list.children[i] !== node) list.insertBefore(node, list.children[i] || null)
+          const view = JSON.stringify([multi, allTurns, showDuration, showTokens, snap])
+          if (view !== node.view) {
+            update(node.firstElementChild, sessionHtml(snap, multi))
+            node.view = view
+          }
+          node.snap = snap
+          renderHistory(node, snap)
+        })
+        ensureTick()
+      }
+
+      let tickTimer = null
+      function updateLiveDurations() {
+        const now = Date.now()
+        const nodes = document.querySelectorAll('[data-live-start]')
+        for (const el of nodes) {
+          const start = Number(el.getAttribute('data-live-start'))
+          if (!Number.isNaN(start)) {
+            const label = formatDuration(now - start)
+            if (el.textContent !== label) el.textContent = label
+          }
+        }
+      }
+
+      function ensureTick(active = true) {
+        const live = active && !document.hidden && showDuration && document.querySelector('[data-live-start]')
+        if (live && !tickTimer) tickTimer = setInterval(updateLiveDurations, 1000)
+        if (!live && tickTimer) {
+          clearInterval(tickTimer)
+          tickTimer = null
+        }
+      }
+
+      function bindEvents() {
+        const scope = document.getElementById('scope')
+        const choices=document.getElementById('choices')
+        const options=Array.from(choices.children)
+        let pointed=0
+        function point(index) {
+          pointed=index
+          options.forEach((el,i)=>el.classList.toggle('pointed',i===index))
+          choices.setAttribute('aria-activedescendant',options[index].id)
+        }
+        function open(index) {
+          scope.setAttribute('aria-expanded','true')
+          choices.hidden=false
+          point(index)
+          choices.focus({preventScroll:true})
+        }
+        function close(restore=true) {
+          choices.hidden=true
+          scope.setAttribute('aria-expanded','false')
+          if (restore) scope.focus({preventScroll:true})
+        }
+        function choose(index) {
+          allTurns=index===1
+          options.forEach((el,i)=>el.setAttribute('aria-selected',String(i===index)))
+          scope.textContent=options[index].textContent
+          scope.setAttribute('aria-label','显示范围，'+scope.textContent)
+          close()
+          render()
+        }
+        scope.onclick=()=>choices.hidden?open(Number(allTurns)):close()
+        options.forEach((el,i)=>{el.onclick=()=>choose(i)})
+        scope.parentElement.addEventListener('keydown',e=>{
+          if (e.key==='Tab') { if (!choices.hidden) close(); return }
+          if (!['Enter',' ','ArrowDown','ArrowUp','Home','End','Escape'].includes(e.key)) return
+          e.preventDefault()
+          if (e.key==='Escape') return close()
+          if (e.key==='Enter'||e.key===' ') return choices.hidden?open(Number(allTurns)):choose(pointed)
+          const index=e.key==='Home'?0:e.key==='End'?1:1-(choices.hidden?Number(allTurns):pointed)
+          if (choices.hidden) open(index)
+          else point(index)
+        })
+        document.addEventListener('pointerdown',e=>{
+          if (!choices.hidden && !scope.parentElement.contains(e.target)) close()
+        })
+        document.addEventListener('focusin',e=>{
+          if (!choices.hidden && !scope.parentElement.contains(e.target)) close(false)
+        })
+        const chkDuration = document.getElementById('chk-duration')
+        if (chkDuration) {
+          chkDuration.checked = showDuration
+          chkDuration.onchange = (e) => {
+            showDuration = Boolean(e.target.checked)
+            preference('showDuration', showDuration)
+            render()
+          }
+        }
+        const chkTokens = document.getElementById('chk-tokens')
+        if (chkTokens) {
+          chkTokens.checked = showTokens
+          chkTokens.onchange = (e) => {
+            showTokens = Boolean(e.target.checked)
+            preference('showTokens', showTokens)
+            render()
+          }
+        }
+      }
+
+      function accept(next) {
+        if (!next || document.hidden || !next.epoch || !Number.isSafeInteger(next.seq)) return
+        if (realSnapshot) {
+          const prev = BigInt(realSnapshot.epoch)
+          const epoch = BigInt(next.epoch)
+          if (epoch < prev || (epoch === prev && next.seq <= realSnapshot.seq)) return
+        }
+        if (assembly && (BigInt(next.epoch) < BigInt(assembly.epoch) ||
+            (next.epoch === assembly.epoch && next.seq < assembly.seq))) return
+        if (next.parts) {
+          if (!assembly || assembly.epoch !== next.epoch || assembly.seq !== next.seq) {
+            assembly = {epoch:next.epoch, seq:next.seq, chunks:new Map()}
+            clearTimeout(retryTimer)
+            retryTimer = setTimeout(loadSnapshot, 3000)
+          }
+          assembly.chunks.set(next.index, next.data)
+          if (assembly.chunks.size !== next.parts) return
+          next = JSON.parse(Array.from({length:next.parts},(_,i)=>assembly.chunks.get(i)).join(''))
+        }
+        assembly = null
+        realSnapshot = next
+        clearTimeout(retryTimer)
+        retryDelay = 2000
+        render()
+      }
+
+      async function loadSnapshot() {
+        if (!window.orca?.plugin || document.hidden) return
+        clearTimeout(retryTimer)
+        const seq = ++loadSeq
+        const prior = realSnapshot
+        try {
+          const next = await window.orca.plugin.request('milestone.load')
+          if (seq !== loadSeq) return
+          if (next) { accept(next); return }
+        } catch { /* The host may be reloading the worker. */ }
+        if (seq !== loadSeq || document.hidden || prior !== realSnapshot) return
+        if (!realSnapshot) {
+          realSnapshot = { epoch: '0', seq: 0, message: '暂时无法读取 · 等待重试', sessions: [] }
+          render()
+        }
+        retryTimer = setTimeout(loadSnapshot, retryDelay)
+        retryDelay = Math.min(30000, retryDelay * 2)
+      }
+
+      function pause() {
+        loadSeq++
+        clearTimeout(retryTimer)
+        assembly = null
+        for (const node of blocks.values()) dropHistory(node)
+        ensureTick(false)
+        window.orca?.plugin?.request('milestone.pause').catch(() => {})
+      }
+
+      function init() {
+        bindEvents()
+        bindModelTips()
+        render()
+        if (window.orca?.on) {
+          window.orca.on('theme', (t) => {
+            document.documentElement.className = t?.colorScheme === 'light' ? 'light' : 'dark'
+          })
+        }
+        if (window.orca?.plugin) {
+          window.orca.plugin.on('milestone.updated', next => {
+            const prior = realSnapshot?.epoch
+            accept(next)
+            // An existing frame can outlive its worker. Reattach the active view once.
+            if (prior && prior !== '0' && realSnapshot?.epoch !== prior) loadSnapshot()
+          })
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) return pause()
+            ensureTick()
+            updateLiveDurations()
+            loadSnapshot()
+          })
+          window.addEventListener('pagehide', pause)
+          if (document.hidden) pause()
+          else loadSnapshot()
+        }
+      }
+
+      init()
+    </script>
+  </body>
+</html>

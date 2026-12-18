@@ -1,0 +1,79 @@
+{
+  "manifestVersion": 2,
+  "id": "milestone-timeline",
+  "name": "里程碑",
+  "version": "0.5.1",
+  "description": "里程碑 Milestone Timeline 在 Orca 右侧栏汇总 Claude Code、Codex 和 Grok 的会话进度。查看当前步骤、关联事项、子 Agent 和历史轮次，找到需要你确认的任务。",
+  "engines": {
+    "orca": ">=1.4.312"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "orca-milestone",
+        "title": "里程碑",
+        "icon": "flag",
+        "entry": "panel/index.html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "里程碑：刷新当前会话"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    }
+  ],
+  "author": {
+    "name": "harlan1012",
+    "url": "https://github.com/harlan1012"
+  },
+  "repository": "https://github.com/harlan1012/milestone-timeline",
+  "homepage": "https://github.com/harlan1012/milestone-timeline#readme",
+  "license": "LicenseRef-Milestone-Free-Use",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "里程碑深色面板用松林书屋示例展示三个 AI 会话，分别运行中、已完成和待确认"
+  },
+  "screenshots": [
+    {
+      "path": "assets/plan.png",
+      "alt": "示例数据：离线阅读的三个阶段，正在从本机加载文章",
+      "caption": "展开阶段，查看每一步的状态、时长和估算 Token。"
+    },
+    {
+      "path": "assets/agents.png",
+      "alt": "示例数据：全文搜索事项下的索引、界面和测试三个子 Agent",
+      "caption": "查看关联事项、最近操作和并行子任务。"
+    },
+    {
+      "path": "assets/history.png",
+      "alt": "示例数据：当前阅读周报计划和前两轮计时计划",
+      "caption": "切换到全部轮次，回看前一轮如何处理后台计时。"
+    },
+    {
+      "path": "assets/sessions.png",
+      "alt": "示例数据：浅色面板中的书签同步、夜间模式和书单导入",
+      "caption": "逐个查看会话进度，找到需要确认的请求。"
+    }
+  ]
+}
